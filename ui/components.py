@@ -10,47 +10,38 @@ import engine
 
 def build_kpi_icon_html(icon: str) -> str:
     icons = {
-        "profit": """
-<svg viewBox="0 0 24 24" aria-hidden="true">
-  <path d="M4 19V9m5 10V5m5 14v-7m5 7V3"/>
-</svg>
-""",
-        "hashrate": """
-<svg viewBox="0 0 24 24" aria-hidden="true">
-  <path d="M7 4h10l3 3v10l-3 3H7l-3-3V7z"/>
-  <path d="M9 9h6v6H9zM3 9h4M3 15h4M17 9h4M17 15h4"/>
-</svg>
-""",
-        "earned": """
-<svg viewBox="0 0 24 24" aria-hidden="true">
-  <circle cx="12" cy="12" r="8"/>
-  <path d="M15 8.5c-.8-.7-1.8-1-3-1-1.7 0-3 1-3 2.2 0 3.6 6 1.6 6 5.1 0 1.3-1.3 2.2-3 2.2-1.3 0-2.5-.4-3.3-1.2M12 5v14"/>
-</svg>
-""",
-        "uptime": """
-<svg viewBox="0 0 24 24" aria-hidden="true">
-  <circle cx="12" cy="12" r="8"/>
-  <path d="M12 7v5l3 2"/>
-</svg>
-""",
+        "profit": "↗",
+        "hashrate": "▦",
+        "earned": "₿",
+        "uptime": "◷",
     }
-    return f'<span class="kpi-icon">{icons.get(icon, icons["profit"])}</span>'
+    return (
+        '<span class="kpi-icon" aria-hidden="true">'
+        f'{icons.get(icon, icons["profit"])}</span>'
+    )
 
 
 def build_header_html(
     miner_model: str,
     bitcoin_price_usd: float,
     market_source: str,
+    app_mode: str = "Simulation",
 ) -> str:
+    mode_label = (
+        "LIVE HARDWARE"
+        if app_mode == "Live Hardware"
+        else "SIMULATION"
+    )
     return f"""
 <div class="premium-header">
   <div>
-    <h1>Welcome back. Mine smarter.</h1>
-    <p>ASIC control center · {escape(miner_model)}</p>
+    <span class="premium-header__eyebrow">Bitcoin mining operations</span>
+    <h1>ASIC Mining Control Center</h1>
+    <p>Operational overview · {escape(miner_model)}</p>
   </div>
   <div class="live-status">
     <span class="live-status__dot"></span>
-    SYSTEM LIVE · BTC ${bitcoin_price_usd:,.0f} · {escape(market_source.title())}
+    {mode_label} · BTC ${bitcoin_price_usd:,.0f} · {escape(market_source.title())}
   </div>
 </div>
 """
@@ -71,26 +62,15 @@ def build_hardware_overview_html(
         if hardware_status in {"Online", "Simulation"}
         else "status-pill status-pill--warning"
     )
-    hardware_svg = """
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 120">
-  <rect x="12" y="18" width="156" height="84" rx="8" fill="#151922" stroke="#F7931A" stroke-width="1.5"/>
-  <rect x="28" y="32" width="124" height="56" rx="4" fill="#080A0E" stroke="#242B36"/>
-  <g fill="#F7931A">
-    <rect x="38" y="42" width="20" height="14" rx="2"/>
-    <rect x="66" y="42" width="20" height="14" rx="2"/>
-    <rect x="94" y="42" width="20" height="14" rx="2"/>
-    <rect x="122" y="42" width="20" height="14" rx="2"/>
-    <rect x="38" y="64" width="20" height="14" rx="2"/>
-    <rect x="66" y="64" width="20" height="14" rx="2"/>
-    <rect x="94" y="64" width="20" height="14" rx="2"/>
-    <rect x="122" y="64" width="20" height="14" rx="2"/>
-  </g>
-  <path d="M20 28h12M20 92h12M148 28h12M148 92h12" stroke="#F7931A" stroke-width="2"/>
-</svg>
-"""
+    hardware_board = (
+        '<div class="hardware-board" aria-hidden="true">'
+        '<i></i><i></i><i></i><i></i>'
+        '<i></i><i></i><i></i><i></i>'
+        '</div>'
+    )
     return f"""
 <div class="hardware-overview">
-  <div class="hardware-overview__icon">{hardware_svg}</div>
+  <div class="hardware-overview__icon">{hardware_board}</div>
   <div>
     <div class="hardware-overview__name">
       {escape(title)}
@@ -137,11 +117,7 @@ def build_activity_feed_html(
         rows.append(
             f"""
 <div class="activity-row">
-  <span class="activity-icon">
-    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-      <path d="M12 3v18M5 10l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2"/>
-    </svg>
-  </span>
+  <span class="activity-icon" aria-hidden="true">›</span>
   <span class="activity-copy">{escape(label)}<br><span class="activity-detail">{escape(detail)}</span></span>
   <span class="activity-time">{escape(timestamp)}</span>
 </div>

@@ -27,9 +27,6 @@ html, body, .stApp {
 }
 
 .stApp {
-  background-image:
-    radial-gradient(circle at 78% 0%, rgba(247,147,26,.055), transparent 26%),
-    radial-gradient(circle at 10% 88%, rgba(255,170,50,.035), transparent 24%);
   background-attachment: fixed;
 }
 
@@ -89,10 +86,10 @@ button[data-testid="stSidebarCollapseButton"] {
 [data-testid="stVerticalBlockBorderWrapper"] {
   background: var(--card);
   border: 1px solid rgba(146,153,165,.16) !important;
-  border-radius: 14px !important;
-  box-shadow: 0 12px 34px rgba(0,0,0,.22);
+  border-radius: 12px !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,.18);
   overflow: hidden;
-  transition: border-color .18s ease, transform .18s ease;
+  transition: border-color .18s ease;
 }
 
 [data-testid="stVerticalBlockBorderWrapper"] > div {
@@ -101,18 +98,17 @@ button[data-testid="stSidebarCollapseButton"] {
 
 [data-testid="stVerticalBlockBorderWrapper"]:hover {
   border-color: rgba(247,147,26,.30) !important;
-  transform: translateY(-1px);
 }
 
 [data-testid="stMetric"] {
   background: transparent;
   border: 0;
-  min-height: 112px;
-  padding: 10px 12px;
+  min-height: 88px;
+  padding: 8px 12px 4px;
 }
 
 [data-testid="stMetric"]:hover {
-  background: rgba(27,33,44,.42);
+  background: transparent;
 }
 
 [data-testid="stMetricLabel"] {
@@ -131,10 +127,23 @@ button[data-testid="stSidebarCollapseButton"] {
 
 [data-testid="stMetricValue"] {
   font-weight: 600;
+  font-size: 28px;
 }
 
 [data-testid="stMetricDelta"] {
   font-size: 12px;
+}
+
+[data-testid="stMarkdownContainer"] h4 {
+  margin: 0 0 2px;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.35;
+  letter-spacing: .01em;
+}
+
+[data-testid="stMarkdownContainer"] h4 + [data-testid="stCaptionContainer"] {
+  margin-top: 0;
 }
 
 [data-testid="stPlotlyChart"] {
@@ -318,35 +327,29 @@ button[data-baseweb="tab"] {
   justify-content: space-between;
   gap: 20px;
   margin: 8px 0 20px;
-  padding: 21px 24px;
+  padding: 22px 24px;
   border: 1px solid rgba(146,153,165,.14);
-  border-radius: 14px;
-  background:
-    linear-gradient(105deg, rgba(247,147,26,.055), transparent 42%),
-    var(--surface);
+  border-left: 3px solid var(--accent);
+  border-radius: 12px;
+  background: var(--surface);
   overflow: hidden;
 }
 
-.premium-header::after {
-  content: "";
-  position: absolute;
-  inset: auto -40px -70px auto;
-  width: 180px;
-  height: 180px;
-  border: 1px solid rgba(247,147,26,.16);
-  border-radius: 50%;
-  animation: premium-pulse 7s ease-in-out infinite;
-}
-
-@keyframes premium-pulse {
-  0%, 100% { transform: scale(.94); opacity: .45; }
-  50% { transform: scale(1.08); opacity: .78; }
+.premium-header__eyebrow {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--accent);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
 }
 
 .premium-header h1 {
   margin: 0;
   color: var(--text);
-  font-size: clamp(26px, 3vw, 38px);
+  font-size: clamp(24px, 2.6vw, 34px);
   line-height: 1.12;
   letter-spacing: -.035em;
 }
@@ -360,6 +363,10 @@ button[data-baseweb="tab"] {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(146,153,165,.14);
+  border-radius: 8px;
+  background: var(--card);
   color: var(--muted);
   font-family: "JetBrains Mono", monospace;
   font-size: 12px;
@@ -371,7 +378,6 @@ button[data-baseweb="tab"] {
   height: 8px;
   border-radius: 50%;
   background: var(--success);
-  box-shadow: 0 0 12px rgba(34,197,94,.42);
 }
 
 .kpi-icon {
@@ -379,19 +385,15 @@ button[data-baseweb="tab"] {
   place-items: center;
   width: 36px;
   height: 36px;
-  margin-bottom: 8px;
+  margin: 2px 12px 4px;
   border: 1px solid rgba(247,147,26,.38);
   border-radius: 50%;
   background: rgba(247,147,26,.10);
   color: var(--accent);
-}
-
-.kpi-icon svg {
-  width: 18px;
-  height: 18px;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 1.8;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .hardware-overview {
@@ -399,11 +401,31 @@ button[data-baseweb="tab"] {
   grid-template-columns: 150px 1fr;
   gap: 20px;
   align-items: center;
-  padding: 18px;
+  padding: 14px 18px 18px;
 }
 
 .hardware-overview__icon {
   width: 100%;
+}
+
+.hardware-board {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  width: 100%;
+  aspect-ratio: 1.5;
+  padding: 18px;
+  border: 1px solid rgba(247,147,26,.38);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.hardware-board i {
+  display: block;
+  min-height: 16px;
+  border: 1px solid rgba(247,147,26,.26);
+  border-radius: 3px;
+  background: rgba(247,147,26,.16);
 }
 
 .hardware-overview__name {
@@ -453,7 +475,7 @@ button[data-baseweb="tab"] {
 }
 
 .activity-feed {
-  padding: 10px 18px 16px;
+  padding: 8px 18px 14px;
 }
 
 .activity-row {
@@ -545,19 +567,20 @@ button[data-baseweb="tab"] {
 }
 
 @media (max-width: 768px) {
-  div[data-testid="stColumn"] {
-    min-width: 100%;
-  }
   .premium-header {
     flex-direction: column;
     padding: 18px;
+  }
+  .live-status {
+    width: 100%;
+    white-space: normal;
   }
   [data-testid="stSidebar"] [data-testid="stImage"] img {
     width: 132px !important;
     height: 132px !important;
   }
   [data-testid="stMetric"] {
-    min-height: 104px;
+    min-height: 92px;
   }
   [data-testid="stVerticalBlockBorderWrapper"] {
     border-radius: 12px !important;
@@ -573,6 +596,12 @@ button[data-baseweb="tab"] {
   }
   .activity-time {
     grid-column: 2;
+  }
+}
+
+@media (max-width: 520px) {
+  div[data-testid="stColumn"] {
+    min-width: 100%;
   }
 }
 
