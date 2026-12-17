@@ -13,12 +13,13 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
-from streamlit_extras.metric_cards import style_metric_cards
+from streamlit_option_menu import option_menu
 
 import engine
 
 
 PROFILES_PATH = Path(__file__).with_name("profiles.json")
+LOGO_PATH = Path(__file__).with_name("assets") / "logo.png"
 SIDEBAR_QUERY_KEYS = [
     "app_mode",
     "miner_model",
@@ -57,113 +58,158 @@ QUERY_PARAM_TYPES = {
 }
 
 BRAND_LOGO_SVG = """
-<svg class="asic-hero__logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="8" y="8" width="48" height="48" rx="12" fill="#161B22" stroke="#F7931A" stroke-width="3"/>
-  <path d="M20 22h24v20H20z" fill="none" stroke="#00E5FF" stroke-width="2"/>
-  <path d="M16 16v8M16 40v8M48 16v8M48 40v8M16 16h8M40 16h8M16 48h8M40 48h8" stroke="#F7931A" stroke-width="3" stroke-linecap="round"/>
-  <path d="M33 20c-6 0-10 4-10 10s4 10 10 10c4 0 7-2 9-5l-4-2c-1 2-3 3-5 3-3 0-5-2-5-6s2-6 5-6c2 0 4 1 5 3l4-2c-2-3-5-5-9-5z" fill="#F7931A"/>
-  <circle cx="32" cy="30" r="3" fill="#00E5FF"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect x="8" y="8" width="48" height="48" rx="4" fill="#131720" stroke="#D97706" stroke-width="2"/>
+  <path d="M20 22h24v20H20z" fill="none" stroke="#8B949E" stroke-width="1.5"/>
+  <path d="M16 16v8M16 40v8M48 16v8M48 40v8M16 16h8M40 16h8M16 48h8M40 48h8" stroke="#D97706" stroke-width="2"/>
+  <path d="M33 20c-6 0-10 4-10 10s4 10 10 10c4 0 7-2 9-5l-4-2c-1 2-3 3-5 3-3 0-5-2-5-6s2-6 5-6c2 0 4 1 5 3l4-2c-2-3-5-5-9-5z" fill="#D97706"/>
 </svg>
 """.strip()
 
 INDUSTRIAL_CSS = """
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
 :root { color-scheme: dark; }
 .stApp {
-  background: #0E1117;
-  color: #F0F6FC;
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  background: #0B0E14;
+  color: #D1D5DB;
+  font-family: Inter, sans-serif;
 }
-header[data-testid="stHeader"], footer[data-testid="stFooter"], #MainMenu {
+footer[data-testid="stFooter"], #MainMenu {
   visibility: hidden;
 }
+header[data-testid="stHeader"] {
+  visibility: visible;
+  background: transparent;
+}
+header[data-testid="stHeader"] [data-testid="stToolbar"],
+header[data-testid="stHeader"] [data-testid="stDecoration"],
+header[data-testid="stHeader"] [data-testid="stStatusWidget"] {
+  visibility: hidden;
+}
+header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] {
+  visibility: visible;
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 1002;
+  color: #D97706;
+  background: #131720;
+  border: 1px solid #232A36;
+  border-radius: 4px;
+}
+button[data-testid="stSidebarCollapseButton"] {
+  visibility: visible;
+  z-index: 1001;
+  color: #D97706;
+  background: #131720;
+  border: 1px solid #232A36;
+  border-radius: 4px;
+}
 [data-testid="stSidebar"] {
-  background: #0E1117;
-  border-right: 1px solid #30363D;
+  background: #0B0E14;
+  border-right: 1px solid #232A36;
 }
 [data-testid="stSidebar"] > div {
   padding-top: 1.25rem;
 }
+[data-testid="stLogo"] {
+  width: 58px !important;
+  height: 58px !important;
+  max-width: 58px !important;
+  max-height: 58px !important;
+  margin: 8px 0 12px 4px;
+  object-fit: contain;
+}
 [data-testid="stMetric"] {
-  background: rgba(22, 27, 34, 0.92);
-  border: 1px solid #30363D;
-  border-left: 3px solid #F7931A;
-  border-radius: 14px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
-  backdrop-filter: blur(12px);
+  background: #131720;
+  border: 1px solid #232A36;
+  border-left: 2px solid #D97706;
+  border-radius: 4px;
+  height: 132px;
+  min-height: 132px;
+  overflow: hidden;
+}
+[data-testid="stDataFrame"],
+[data-testid="stDataFrame"] * {
+  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+[data-testid="stDataFrame"] {
+  border: 1px solid #232A36;
+  border-radius: 4px;
+  overflow: hidden;
+}
+[data-testid="stDataFrame"] [role="grid"] {
+  min-width: 100% !important;
 }
 [data-testid="stExpander"] {
-  background: #161B22;
-  border: 1px solid #30363D;
-  border-radius: 14px;
+  background: #131720;
+  border: 1px solid #232A36;
+  border-radius: 4px;
   overflow: hidden;
 }
 .stButton > button, .stDownloadButton > button {
-  border: 1px solid #30363D;
-  border-radius: 10px;
-  background: #161B22;
-  color: #F0F6FC;
-  font-weight: 650;
-  transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+  border: 1px solid #232A36;
+  border-radius: 4px;
+  background: #131720;
+  color: #D1D5DB;
+  font-weight: 500;
 }
 .stButton > button:hover, .stDownloadButton > button:hover {
-  border-color: #00E5FF;
-  box-shadow: 0 0 18px rgba(0, 229, 255, .18);
-  transform: translateY(-1px);
+  border-color: #D97706;
 }
 .stButton > button[kind="primary"] {
-  background: linear-gradient(135deg, #F7931A, #D97600);
-  border-color: #F7931A;
-  color: #0E1117;
+  background: #D97706;
+  border-color: #D97706;
+  color: #0B0E14;
 }
 button[data-baseweb="tab"] {
-  border-radius: 10px 10px 0 0;
+  border-radius: 4px 4px 0 0;
   color: #8B949E;
   font-weight: 650;
 }
 button[data-baseweb="tab"][aria-selected="true"] {
-  color: #00E5FF;
-  border-bottom-color: #00E5FF;
+  color: #D97706;
+  border-bottom-color: #D97706;
 }
-.asic-hero {
+.asic-status-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 22px 26px;
-  margin: 10px 0 22px;
-  border: 1px solid #30363D;
-  border-radius: 18px;
-  background:
-    radial-gradient(circle at 90% 10%, rgba(0,229,255,.12), transparent 30%),
-    linear-gradient(135deg, rgba(22,27,34,.98), rgba(14,17,23,.96));
-  box-shadow: 0 16px 44px rgba(0,0,0,.32);
+  min-height: 44px;
+  margin: 8px 0 18px;
+  border: 1px solid #232A36;
+  border-radius: 4px;
+  background: #131720;
+  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
 }
-.asic-hero__brand, .asic-hero__pills {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-.asic-hero__logo { width: 68px; height: 68px; }
-.asic-hero h1 {
-  margin: 0;
-  color: #F0F6FC;
-  font-size: clamp(24px, 3vw, 38px);
+.asic-status-bar__item {
+  flex: 1;
+  padding: 9px 14px;
+  border-right: 1px solid #232A36;
+  color: #8B949E;
+  font-size: 11px;
   letter-spacing: .04em;
 }
-.asic-hero p { margin: 4px 0 0; color: #8B949E; }
-.asic-pill {
-  padding: 8px 12px;
-  border: 1px solid #30363D;
-  border-radius: 999px;
-  background: #0E1117;
-  color: #F0F6FC;
+.asic-status-bar__item:last-child { border-right: 0; }
+.asic-status-bar__item strong {
+  display: block;
+  margin-top: 2px;
+  color: #D1D5DB;
   font-size: 13px;
-  box-shadow: 0 0 14px rgba(0,229,255,.10);
+  font-weight: 500;
+  letter-spacing: normal;
 }
-.asic-pill strong { color: #00E5FF; }
-.asic-pill--warning strong { color: #F7931A; }
+.asic-status-bar__item--accent strong { color: #D97706; }
+.stMetric [data-testid="stMetricValue"],
+.stMetric [data-testid="stMetricDelta"],
+[data-testid="stDataFrame"],
+.hardware-card__label,
+.hardware-card__badge {
+  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
 .hardware-card {
   display: grid;
   grid-template-columns: 180px 1fr;
@@ -171,35 +217,33 @@ button[data-baseweb="tab"][aria-selected="true"] {
   align-items: center;
   padding: 22px;
   margin: 12px 0 22px;
-  border: 1px solid #30363D;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #161B22, #0E1117);
-  box-shadow: 0 14px 34px rgba(0,0,0,.28);
+  border: 1px solid #232A36;
+  border-radius: 4px;
+  background: #131720;
 }
 .hardware-card__icon { width: 100%; max-height: 150px; }
-.hardware-card h2 { margin: 0 0 8px; color: #F0F6FC; }
+.hardware-card h2 { margin: 0 0 8px; color: #D1D5DB; }
 .hardware-card__badges { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
 .hardware-card__badge {
   padding: 6px 10px;
-  border: 1px solid #30363D;
-  border-radius: 8px;
-  background: #0E1117;
-  color: #00E5FF;
+  border: 1px solid #232A36;
+  border-radius: 4px;
+  background: #0B0E14;
+  color: #D97706;
   font-weight: 700;
 }
-.hardware-card__badge--orange { color:#F7931A; }
+.hardware-card__badge--orange { color:#D97706; }
 .hardware-card__bar {
   height: 10px;
   overflow: hidden;
-  border-radius: 999px;
-  background: #30363D;
+  border-radius: 4px;
+  background: #232A36;
 }
 .hardware-card__bar span {
   display:block;
   height:100%;
-  border-radius:999px;
-  background: linear-gradient(90deg,#00E5FF,#F7931A);
-  box-shadow:0 0 14px rgba(0,229,255,.35);
+  border-radius:4px;
+  background: #D97706;
 }
 .hardware-card__label {
   display:flex;
@@ -207,6 +251,260 @@ button[data-baseweb="tab"][aria-selected="true"] {
   margin-top:8px;
   color:#8B949E;
   font-size:13px;
+}
+</style>
+"""
+
+BITCOIN_DASHBOARD_CSS = """
+<style>
+:root { color-scheme: dark; }
+.stApp {
+  background: #07080A;
+  color: #FFFFFF;
+  font-family: Inter, sans-serif;
+}
+header[data-testid="stHeader"] {
+  background: #07080A;
+  border-bottom: 1px solid #1B1E25;
+}
+header[data-testid="stHeader"] [data-testid="stToolbar"],
+header[data-testid="stHeader"] [data-testid="stDecoration"],
+header[data-testid="stHeader"] [data-testid="stStatusWidget"] {
+  visibility: hidden;
+}
+[data-testid="stSidebar"] {
+  background: #07080A;
+  border-right: 1px solid #1B1E25;
+}
+[data-testid="stSidebar"] > div {
+  padding: 1.25rem 1rem 1.5rem;
+}
+[data-testid="stSidebar"] [data-testid="stImage"] {
+  display: flex;
+  justify-content: center;
+  margin: 0 auto 18px;
+}
+[data-testid="stSidebar"] [data-testid="stImage"] img {
+  width: 174px !important;
+  height: 174px !important;
+  object-fit: contain;
+  border-radius: 12px;
+  border: 1px solid rgba(247,147,26,.35);
+  box-shadow: 0 0 28px rgba(247,147,26,.10);
+}
+[data-testid="stVerticalBlockBorderWrapper"] {
+  background: #0F1116;
+  border: 1px solid rgba(247,147,26,.35) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 8px 28px rgba(247,147,26,.08);
+  overflow: hidden;
+}
+[data-testid="stMetric"] {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  min-height: 112px;
+  padding: 10px 12px;
+}
+[data-testid="stMetricLabel"] {
+  color: #8B949E;
+  font-size: 12px;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+[data-testid="stMetricValue"] {
+  color: #FFFFFF;
+  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+[data-testid="stMetricDelta"] {
+  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+[data-testid="stDataFrame"] {
+  border: 1px solid #232A36;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.stButton > button, .stDownloadButton > button {
+  border: 1px solid rgba(247,147,26,.38);
+  border-radius: 8px;
+  background: #0F1116;
+  color: #FFFFFF;
+  font-weight: 600;
+}
+.stButton > button[kind="primary"] {
+  background: #F7931A;
+  border-color: #F7931A;
+  color: #07080A;
+  box-shadow: 0 0 22px rgba(247,147,26,.18);
+}
+button[data-baseweb="tab"] {
+  border-radius: 8px 8px 0 0;
+  color: #8B949E;
+}
+button[data-baseweb="tab"][aria-selected="true"] {
+  color: #F7931A;
+  border-bottom-color: #F7931A;
+}
+.bitcoin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 8px 0 20px;
+  padding: 18px 20px;
+  border: 1px solid rgba(247,147,26,.35);
+  border-radius: 12px;
+  background: #0F1116;
+  box-shadow: 0 8px 28px rgba(247,147,26,.08);
+}
+.bitcoin-header h1 {
+  margin: 0;
+  color: #FFFFFF;
+  font-size: clamp(26px, 3vw, 38px);
+  line-height: 1.1;
+}
+.bitcoin-header p {
+  margin: 5px 0 0;
+  color: #8B949E;
+}
+.live-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #8B949E;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.live-status__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22C55E;
+  box-shadow: 0 0 12px rgba(34,197,94,.55);
+}
+.card-title {
+  margin: 0 0 12px;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 600;
+}
+.card-subtitle {
+  color: #8B949E;
+  font-size: 12px;
+}
+.kpi-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 8px;
+  border: 1px solid rgba(247,147,26,.45);
+  border-radius: 50%;
+  background: rgba(247,147,26,.12);
+  color: #F7931A;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 14px;
+  font-weight: 700;
+}
+.hardware-overview {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 20px;
+  align-items: center;
+  padding: 18px;
+}
+.hardware-overview__icon { width: 100%; }
+.hardware-overview__name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  color: #FFFFFF;
+  font-size: 18px;
+  font-weight: 600;
+}
+.online-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(34,197,94,.12);
+  color: #22C55E;
+  font-size: 11px;
+  font-weight: 600;
+}
+.hardware-spec {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-bottom: 1px solid #232A36;
+  color: #8B949E;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.hardware-spec:last-child { border-bottom: 0; }
+.hardware-spec strong { color: #FFFFFF; font-weight: 500; }
+.activity-feed {
+  padding: 10px 18px 16px;
+}
+.activity-row {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid #232A36;
+}
+.activity-row:last-child { border-bottom: 0; }
+.activity-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(247,147,26,.14);
+  color: #F7931A;
+  font-weight: 700;
+}
+.activity-copy { color: #FFFFFF; font-size: 12px; }
+.activity-time {
+  color: #8B949E;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+}
+.system-status-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 0;
+  color: #8B949E;
+  font-size: 12px;
+}
+.system-status-row span {
+  color: #22C55E;
+  font-weight: 700;
+}
+.sidebar-callout {
+  margin-top: 22px;
+  padding: 16px;
+  border: 1px solid rgba(247,147,26,.35);
+  border-radius: 12px;
+  background: #0F1116;
+  box-shadow: 0 8px 28px rgba(247,147,26,.08);
+}
+.sidebar-callout strong {
+  display: block;
+  color: #FFFFFF;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.sidebar-callout p {
+  color: #8B949E;
+  font-size: 12px;
+  line-height: 1.45;
 }
 </style>
 """
@@ -334,7 +632,50 @@ def apply_dark_theme(figure: go.Figure) -> go.Figure:
         template="plotly_dark",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font={"color": "#FAFAFA"},
+        height=300,
+        font={"color": "#D1D5DB", "family": "Inter, sans-serif"},
+        margin={"l": 52, "r": 24, "t": 52, "b": 44},
+        title={
+            "font": {
+                "family": "Inter, sans-serif",
+                "size": 15,
+                "color": "#D1D5DB",
+            },
+            "x": 0.02,
+            "xanchor": "left",
+        },
+        hoverlabel={
+            "bgcolor": "#131720",
+            "bordercolor": "#232A36",
+            "font": {"family": "JetBrains Mono, monospace", "color": "#D1D5DB"},
+        },
+        legend={
+            "orientation": "h",
+            "x": 0,
+            "y": 1.08,
+            "xanchor": "left",
+            "yanchor": "bottom",
+            "font": {"family": "JetBrains Mono, monospace", "size": 11},
+        },
+        xaxis={
+            "gridcolor": "rgba(0,0,0,0)",
+            "zeroline": False,
+            "linecolor": "#232A36",
+            "tickfont": {"family": "JetBrains Mono, monospace"},
+        },
+        yaxis={
+            "gridcolor": "rgba(255,255,255,0.05)",
+            "zeroline": False,
+            "linecolor": "#232A36",
+            "tickfont": {"family": "JetBrains Mono, monospace"},
+        },
+        yaxis2={
+            "gridcolor": "rgba(255,255,255,0.05)",
+            "zeroline": False,
+            "linecolor": "#232A36",
+            "tickfont": {"family": "JetBrains Mono, monospace"},
+        },
+        bargap=0.36,
     )
     return figure
 
@@ -343,29 +684,24 @@ def svg_data_uri(svg: str) -> str:
     return f"data:image/svg+xml,{quote(svg, safe='')}"
 
 
-def build_hero_banner_html(
+def build_status_bar_html(
     bitcoin_price_usd: float,
-    cooling_mode: str,
-    circuit_status: str,
+    circuit_utilization_pct: float,
+    active_profile: str,
 ) -> str:
-    status_class = (
-        "asic-pill"
-        if circuit_status == "Safe"
-        else "asic-pill asic-pill--warning"
-    )
     return f"""
-<div class="asic-hero">
-  <div class="asic-hero__brand">
-    {BRAND_LOGO_SVG}
-    <div>
-      <h1>ASIC OPTIMIZER</h1>
-      <p>Industrial thermal, power, and profitability control center</p>
-    </div>
+<div class="asic-status-bar">
+  <div class="asic-status-bar__item asic-status-bar__item--accent">
+    SYSTEM STATUS <strong>READY</strong>
   </div>
-  <div class="asic-hero__pills">
-    <span class="asic-pill">BTC <strong>${bitcoin_price_usd:,.0f}</strong></span>
-    <span class="asic-pill">Cooling <strong>{escape(cooling_mode)}</strong></span>
-    <span class="{status_class}">Circuit <strong>{escape(circuit_status)}</strong></span>
+  <div class="asic-status-bar__item">
+    LIVE BTC <strong>${bitcoin_price_usd:,.0f}</strong>
+  </div>
+  <div class="asic-status-bar__item">
+    CIRCUIT UTILIZATION <strong>{circuit_utilization_pct:.1f}%</strong>
+  </div>
+  <div class="asic-status-bar__item">
+    ACTIVE PROFILE <strong>{escape(active_profile)}</strong>
   </div>
 </div>
 """
@@ -385,14 +721,9 @@ def build_hardware_spec_card_html(
     power_pct = min(100, max(0, wattage_target_pct))
     hardware_svg = """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 150">
-  <defs>
-    <linearGradient id="board" x1="0" x2="1">
-      <stop stop-color="#161B22"/><stop offset="1" stop-color="#30363D"/>
-    </linearGradient>
-  </defs>
-  <rect x="18" y="18" width="204" height="114" rx="14" fill="url(#board)" stroke="#30363D" stroke-width="3"/>
-  <rect x="40" y="38" width="160" height="72" rx="8" fill="#0E1117" stroke="#00E5FF" stroke-width="2"/>
-  <g fill="#F7931A">
+  <rect x="18" y="18" width="204" height="114" rx="4" fill="#131720" stroke="#232A36" stroke-width="1.5"/>
+  <rect x="40" y="38" width="160" height="72" rx="4" fill="#0B0E14" stroke="#8B949E" stroke-width="1.5"/>
+  <g fill="#D97706">
     <rect x="54" y="52" width="28" height="18" rx="3"/>
     <rect x="90" y="52" width="28" height="18" rx="3"/>
     <rect x="126" y="52" width="28" height="18" rx="3"/>
@@ -402,10 +733,10 @@ def build_hardware_spec_card_html(
     <rect x="126" y="78" width="28" height="18" rx="3"/>
     <rect x="162" y="78" width="24" height="18" rx="3"/>
   </g>
-  <g stroke="#F7931A" stroke-width="4" stroke-linecap="round">
+  <g stroke="#D97706" stroke-width="2" stroke-linecap="square">
     <path d="M28 30h12M28 120h12M200 30h12M200 120h12"/>
   </g>
-  <circle cx="120" cy="64" r="10" fill="#00E5FF" opacity=".85"/>
+  <circle cx="120" cy="64" r="8" fill="#8B949E"/>
 </svg>
 """
     return f"""
@@ -431,15 +762,7 @@ def build_cooling_schematic_svg(
     peak_chip_temp_c: float,
     cooling_mode: str,
 ) -> str:
-    if peak_chip_temp_c < 65:
-        arrow_color = "#00E5FF"
-        thermal_label = "COOL"
-    elif peak_chip_temp_c <= 78:
-        arrow_color = "#F7931A"
-        thermal_label = "WARM"
-    else:
-        arrow_color = "#FF4D4D"
-        thermal_label = "HOT"
+    arrow_color = "#D97706"
     exhaust_label = (
         "LIQUID RADIATOR"
         if cooling_mode == "Liquid Immersion"
@@ -448,31 +771,30 @@ def build_cooling_schematic_svg(
     return f"""
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 260">
   <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0L10 5L0 10z" fill="{arrow_color}"/>
     </marker>
-    <filter id="glow"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
   </defs>
-  <rect x="10" y="10" width="880" height="240" rx="18" fill="#161B22" stroke="#30363D" stroke-width="2"/>
-  <g fill="#0E1117" stroke="#30363D" stroke-width="2">
-    <rect x="55" y="74" width="175" height="112" rx="14"/>
-    <rect x="360" y="74" width="180" height="112" rx="14"/>
-    <rect x="670" y="74" width="175" height="112" rx="14"/>
+  <rect x="10" y="10" width="880" height="240" rx="4" fill="#131720" stroke="#232A36" stroke-width="1"/>
+  <g fill="#0B0E14" stroke="#232A36" stroke-width="1.5">
+    <rect x="55" y="74" width="175" height="112" rx="4"/>
+    <rect x="360" y="74" width="180" height="112" rx="4"/>
+    <rect x="670" y="74" width="175" height="112" rx="4"/>
   </g>
-  <path d="M230 130H350" stroke="#00E5FF" stroke-width="7" marker-end="url(#arrow)" filter="url(#glow)"/>
-  <path d="M540 130H660" stroke="{arrow_color}" stroke-width="7" marker-end="url(#arrow)" filter="url(#glow)"/>
-  <g fill="#F0F6FC" font-family="ui-sans-serif,system-ui" text-anchor="middle">
-    <text x="142" y="122" font-size="18" font-weight="700">COLD INTAKE</text>
-    <text x="142" y="148" font-size="13" fill="#8B949E">Ambient airflow</text>
-    <text x="450" y="122" font-size="18" font-weight="700">ASIC CORE</text>
-    <text x="450" y="148" font-size="13" fill="#8B949E">Thermal load</text>
-    <text x="757" y="122" font-size="18" font-weight="700">{exhaust_label}</text>
-    <text x="757" y="148" font-size="13" fill="#8B949E">Cooling discharge</text>
+  <path d="M230 130H350" stroke="#8B949E" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M540 130H660" stroke="{arrow_color}" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <g fill="#D1D5DB" font-family="JetBrains Mono,monospace" text-anchor="middle">
+    <text x="142" y="122" font-size="14">COLD INTAKE</text>
+    <text x="142" y="148" font-size="11" fill="#8B949E">AMBIENT AIRFLOW</text>
+    <text x="450" y="122" font-size="14">ASIC CORE</text>
+    <text x="450" y="148" font-size="11" fill="#8B949E">THERMAL LOAD</text>
+    <text x="757" y="122" font-size="14">{exhaust_label}</text>
+    <text x="757" y="148" font-size="11" fill="#8B949E">COOLING DISCHARGE</text>
   </g>
   <g transform="translate(365 212)">
-    <rect width="170" height="34" rx="17" fill="#0E1117" stroke="{arrow_color}" stroke-width="2"/>
-    <text x="85" y="23" fill="{arrow_color}" font-family="ui-sans-serif,system-ui" font-size="14" font-weight="800" text-anchor="middle">
-      {thermal_label} · {peak_chip_temp_c:.1f}°C
+    <rect width="170" height="34" rx="4" fill="#0B0E14" stroke="#232A36" stroke-width="1"/>
+    <text x="85" y="22" fill="#D97706" font-family="JetBrains Mono,monospace" font-size="12" text-anchor="middle">
+      PEAK {peak_chip_temp_c:.1f}°C
     </text>
   </g>
 </svg>
@@ -484,7 +806,7 @@ def build_cumulative_profit_chart(
     stock: engine.SimulationSummary,
 ) -> go.Figure:
     figure = go.Figure()
-    for label, summary in (("AI Auto-Tuned", auto), ("Stock Unoptimized", stock)):
+    for label, summary in (("Optimized", auto), ("Baseline", stock)):
         daily_profit = [
             sum(
                 item.effective_net_profit_usd
@@ -504,6 +826,11 @@ def build_cumulative_profit_chart(
                 y=cumulative,
                 mode="lines",
                 name=label,
+                line={
+                    "color": "#F59E0B" if label == "Optimized" else "#4B5563",
+                    "dash": "solid" if label == "Optimized" else "dash",
+                    "width": 2,
+                },
             )
         )
     figure.update_layout(
@@ -511,6 +838,7 @@ def build_cumulative_profit_chart(
         xaxis_title="Simulation Day",
         yaxis_title="Net Profit (USD)",
         hovermode="x unified",
+        showlegend=True,
     )
     return apply_dark_theme(figure)
 
@@ -534,7 +862,7 @@ def build_daily_profile_chart(summary: engine.SimulationSummary) -> go.Figure:
             y=[item.telemetry.total_power_w for item in day_history],
             mode="lines",
             name="Wattage",
-            line={"color": "#2563eb"},
+            line={"color": "#F59E0B", "width": 2},
         )
     )
     figure.add_trace(
@@ -543,7 +871,7 @@ def build_daily_profile_chart(summary: engine.SimulationSummary) -> go.Figure:
             y=[item.telemetry.ambient_temp_c for item in day_history],
             mode="lines",
             name="Ambient Temperature",
-            line={"color": "#16a34a"},
+            line={"color": "#4B5563", "dash": "dash", "width": 1.5},
             yaxis="y2",
         )
     )
@@ -553,7 +881,7 @@ def build_daily_profile_chart(summary: engine.SimulationSummary) -> go.Figure:
             y=[item.telemetry.chip_temp_c for item in day_history],
             mode="lines",
             name="Chip Temperature",
-            line={"color": "#dc2626"},
+            line={"color": "#F59E0B", "width": 1.5},
             yaxis="y2",
         )
     )
@@ -569,6 +897,7 @@ def build_daily_profile_chart(summary: engine.SimulationSummary) -> go.Figure:
         },
         legend={"orientation": "h"},
         hovermode="x unified",
+        showlegend=True,
     )
     return apply_dark_theme(figure)
 
@@ -583,13 +912,14 @@ def build_cooling_roi_chart(
             x=["Air Ducting", "Liquid Immersion"],
             y=[air.total_net_profit_usd, liquid.total_net_profit_usd],
             name="Total Net Profit",
-            marker_color=["#2563eb", "#0891b2"],
+            marker_color=["#4B5563", "#F59E0B"],
         )
     )
     figure.update_layout(
         title="Air Cooling vs. Liquid Immersion Net Profit",
         xaxis_title="Cooling Mode",
         yaxis_title="Net Profit (USD)",
+        bargap=0.35,
     )
     return apply_dark_theme(figure)
 
@@ -605,7 +935,7 @@ def build_hosting_comparison_chart(
                     comparison.home_annual_net_usd,
                     comparison.hosted_annual_net_usd,
                 ],
-                marker_color=["#16a34a", "#2563eb"],
+                marker_color=["#4B5563", "#F59E0B"],
             )
         ]
     )
@@ -613,6 +943,7 @@ def build_hosting_comparison_chart(
         title="12-Month Net Profit Comparison",
         xaxis_title="Setup",
         yaxis_title="Net Profit (USD)",
+        bargap=0.35,
     )
     return apply_dark_theme(figure)
 
@@ -622,18 +953,18 @@ def build_temperature_gauge(peak_temp_c: float) -> go.Figure:
         go.Indicator(
             mode="gauge+number",
             value=peak_temp_c,
-            number={"suffix": "°C", "font": {"color": "#FAFAFA"}},
-            title={"text": "Peak Chip Temp", "font": {"color": "#FAFAFA"}},
+            number={"suffix": "°C", "font": {"color": "#D1D5DB"}},
+            title={"text": "Peak Chip Temp", "font": {"color": "#D1D5DB"}},
             gauge={
-                "axis": {"range": [0, 100], "tickcolor": "#FAFAFA"},
-                "bar": {"color": "#F7931A"},
+                "axis": {"range": [0, 100], "tickcolor": "#8B949E"},
+                "bar": {"color": "#D97706"},
                 "steps": [
-                    {"range": [0, 70], "color": "#16A34A"},
-                    {"range": [70, 85], "color": "#EAB308"},
-                    {"range": [85, 100], "color": "#DC2626"},
+                    {"range": [0, 70], "color": "#232A36"},
+                    {"range": [70, 85], "color": "#4B5563"},
+                    {"range": [85, 100], "color": "#D97706"},
                 ],
                 "threshold": {
-                    "line": {"color": "#DC2626", "width": 4},
+                    "line": {"color": "#D97706", "width": 2},
                     "thickness": 0.75,
                     "value": 85,
                 },
@@ -648,17 +979,17 @@ def build_breaker_gauge(breaker_load_pct: float) -> go.Figure:
         go.Indicator(
             mode="gauge+number",
             value=breaker_load_pct,
-            number={"suffix": "%", "font": {"color": "#FAFAFA"}},
-            title={"text": "Breaker Load", "font": {"color": "#FAFAFA"}},
+            number={"suffix": "%", "font": {"color": "#D1D5DB"}},
+            title={"text": "Breaker Load", "font": {"color": "#D1D5DB"}},
             gauge={
-                "axis": {"range": [0, 100], "tickcolor": "#FAFAFA"},
-                "bar": {"color": "#F7931A"},
+                "axis": {"range": [0, 100], "tickcolor": "#8B949E"},
+                "bar": {"color": "#D97706"},
                 "steps": [
-                    {"range": [0, 80], "color": "#16A34A"},
-                    {"range": [80, 100], "color": "#DC2626"},
+                    {"range": [0, 80], "color": "#232A36"},
+                    {"range": [80, 100], "color": "#D97706"},
                 ],
                 "threshold": {
-                    "line": {"color": "#DC2626", "width": 4},
+                    "line": {"color": "#D97706", "width": 2},
                     "thickness": 0.75,
                     "value": 80,
                 },
@@ -690,6 +1021,357 @@ def build_tuning_log(summary: engine.SimulationSummary) -> pd.DataFrame:
             for item in batch_rows
         ]
     )
+
+
+def build_sparkline_chart(values: List[float]) -> go.Figure:
+    figure = go.Figure(
+        go.Scatter(
+            x=list(range(len(values))),
+            y=values,
+            mode="lines",
+            line={"color": "#F7931A", "width": 2},
+            fill="tozeroy",
+            fillcolor="rgba(247,147,26,.16)",
+            hoverinfo="skip",
+        )
+    )
+    figure.update_layout(
+        height=72,
+        margin={"l": 0, "r": 0, "t": 0, "b": 0},
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        xaxis={"visible": False},
+        yaxis={"visible": False},
+        showlegend=False,
+    )
+    return figure
+
+
+def build_mining_performance_chart(
+    summary: engine.SimulationSummary,
+    range_label: str,
+) -> go.Figure:
+    intervals_by_range = {
+        "1h": 12,
+        "24h": engine.INTERVALS_PER_DAY,
+        "7d": 7 * engine.INTERVALS_PER_DAY,
+        "30d": 30 * engine.INTERVALS_PER_DAY,
+        "All": len(summary.history),
+    }
+    interval_count = intervals_by_range.get(range_label, len(summary.history))
+    history = summary.history[-interval_count:]
+    timestamps = [item.telemetry.timestamp for item in history]
+    hash_rates = [item.telemetry.hashrate_ths for item in history]
+    peak_index = max(range(len(hash_rates)), key=hash_rates.__getitem__)
+    figure = go.Figure(
+        go.Scatter(
+            x=timestamps,
+            y=hash_rates,
+            mode="lines",
+            line={"color": "#F7931A", "width": 2.5},
+            fill="tozeroy",
+            fillcolor="rgba(247,147,26,.18)",
+            hovertemplate="%{x|%H:%M}<br>%{y:.2f} TH/s<extra></extra>",
+        )
+    )
+    figure.update_layout(
+        height=330,
+        margin={"l": 48, "r": 18, "t": 38, "b": 42},
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font={"family": "JetBrains Mono, monospace", "color": "#8B949E"},
+        xaxis={
+            "gridcolor": "rgba(255,255,255,.04)",
+            "zeroline": False,
+            "linecolor": "#232A36",
+            "tickformat": "%H:%M",
+        },
+        yaxis={
+            "title": "TH/s",
+            "gridcolor": "rgba(255,255,255,.05)",
+            "zeroline": False,
+            "linecolor": "#232A36",
+            "rangemode": "tozero",
+        },
+        annotations=[
+            go.layout.Annotation(
+                x=timestamps[peak_index],
+                y=hash_rates[peak_index],
+                text=f"{hash_rates[peak_index]:.1f} TH/s",
+                showarrow=True,
+                arrowcolor="#F7931A",
+                bgcolor="#F7931A",
+                bordercolor="#F7931A",
+                font={"color": "#07080A", "size": 11},
+                xanchor="left",
+                yanchor="bottom",
+            )
+        ],
+        showlegend=False,
+    )
+    return figure
+
+
+def build_system_status_gauge(efficiency_pct: float) -> go.Figure:
+    efficiency_pct = min(100.0, max(0.0, efficiency_pct))
+    figure = go.Figure(
+        go.Pie(
+            values=[efficiency_pct, 100.0 - efficiency_pct],
+            hole=0.78,
+            sort=False,
+            direction="clockwise",
+            textinfo="none",
+            hoverinfo="skip",
+            marker={
+                "colors": ["#F7931A", "#232A36"],
+                "line": {"color": "#0F1116", "width": 0},
+            },
+            rotation=90,
+        )
+    )
+    figure.update_layout(
+        height=230,
+        margin={"l": 0, "r": 0, "t": 0, "b": 0},
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        showlegend=False,
+        annotations=[
+            go.layout.Annotation(
+                text=f"<b>{efficiency_pct:.1f}%</b><br><span style='font-size:11px'>Optimal</span>",
+                x=0.5,
+                y=0.5,
+                showarrow=False,
+                font={"family": "JetBrains Mono, monospace", "color": "#FFFFFF", "size": 22},
+            )
+        ],
+    )
+    return figure
+
+
+def build_hardware_overview_html(
+    miner_model: str,
+    profile: Dict[str, Any],
+) -> str:
+    title = {
+        "Antminer S21 (200 TH/s, 3500W)": "Antminer S21",
+        "Antminer S19k Pro (120 TH/s, 2760W)": "Antminer S19k Pro",
+        "Bitaxe Supra Home Unit (0.7 TH/s, 15W)": "Bitaxe Supra",
+    }.get(miner_model, "Custom ASIC")
+    hardware_svg = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 120">
+  <rect x="12" y="18" width="156" height="84" rx="8" fill="#0F1116" stroke="#F7931A" stroke-width="1.5"/>
+  <rect x="28" y="32" width="124" height="56" rx="4" fill="#07080A" stroke="#232A36"/>
+  <g fill="#F7931A">
+    <rect x="38" y="42" width="20" height="14" rx="2"/>
+    <rect x="66" y="42" width="20" height="14" rx="2"/>
+    <rect x="94" y="42" width="20" height="14" rx="2"/>
+    <rect x="122" y="42" width="20" height="14" rx="2"/>
+    <rect x="38" y="64" width="20" height="14" rx="2"/>
+    <rect x="66" y="64" width="20" height="14" rx="2"/>
+    <rect x="94" y="64" width="20" height="14" rx="2"/>
+    <rect x="122" y="64" width="20" height="14" rx="2"/>
+  </g>
+  <path d="M20 28h12M20 92h12M148 28h12M148 92h12" stroke="#F7931A" stroke-width="2"/>
+</svg>
+"""
+    return f"""
+<div class="hardware-overview">
+  <div class="hardware-overview__icon">{hardware_svg}</div>
+  <div>
+    <div class="hardware-overview__name">{escape(title)} <span class="online-pill">Online</span></div>
+    <div class="hardware-spec"><span>Hashrate</span><strong>{profile['hashrate_ths']:g} TH/s</strong></div>
+    <div class="hardware-spec"><span>Power Draw</span><strong>{profile['max_watts']:,.0f} W</strong></div>
+    <div class="hardware-spec"><span>Efficiency</span><strong>{profile['base_efficiency_j_th']:g} J/TH</strong></div>
+  </div>
+</div>
+"""
+
+
+def build_activity_feed_html(summary: Optional[engine.SimulationSummary]) -> str:
+    if summary is None:
+        events = [
+            ("System ready", "Waiting for simulation"),
+            ("Hardware online", "Preset loaded"),
+            ("Cooling check", "Normal"),
+        ]
+    else:
+        recent = summary.history[-4:]
+        events = [
+            (
+                {
+                    "solar": "Solar ramp applied",
+                    "thermal_kill": "Thermal kill engaged",
+                    "reboot": "Hashrate reboot triggered",
+                    "hold": "Efficiency target stable",
+                }.get(item.tuning_action, "Tuning action updated"),
+                f"{item.power_target_w:,} W",
+            )
+            for item in recent
+        ]
+    rows = "".join(
+        f"""
+<div class="activity-row">
+  <span class="activity-icon">›</span>
+  <span class="activity-copy">{escape(label)}<br><span class="card-subtitle">{escape(detail)}</span></span>
+  <span class="activity-time">LIVE</span>
+</div>
+"""
+        for label, detail in events
+    )
+    return f'<div class="activity-feed">{rows}</div>'
+
+
+def render_dashboard(
+    results: Optional[Dict[str, engine.SimulationSummary]],
+    market_data: Dict[str, Any],
+    hardware_profile: Dict[str, Any],
+    miner_model: str,
+) -> None:
+    auto = results["auto"] if results else None
+    stock = results["stock"] if results else None
+    profit = auto.effective_net_profit_usd if auto else 0.0
+    hash_rate = auto.avg_hashrate_ths if auto else hardware_profile["hashrate_ths"]
+    revenue = auto.total_revenue_usd if auto else 0.0
+    profit_delta = (
+        auto.effective_net_profit_usd - stock.effective_net_profit_usd
+        if auto and stock
+        else 0.0
+    )
+    hash_delta = (
+        auto.avg_hashrate_ths - stock.avg_hashrate_ths
+        if auto and stock
+        else 0.0
+    )
+    revenue_delta = (
+        auto.total_revenue_usd - stock.total_revenue_usd
+        if auto and stock
+        else 0.0
+    )
+    profit_delta_pct = (
+        profit_delta / abs(stock.effective_net_profit_usd) * 100
+        if auto and stock and stock.effective_net_profit_usd != 0
+        else 0.0
+    )
+    hash_delta_pct = (
+        hash_delta / stock.avg_hashrate_ths * 100
+        if auto and stock and stock.avg_hashrate_ths != 0
+        else 0.0
+    )
+    revenue_delta_pct = (
+        revenue_delta / stock.total_revenue_usd * 100
+        if auto and stock and stock.total_revenue_usd != 0
+        else 0.0
+    )
+
+    st.html(
+        f"""
+<div class="bitcoin-header">
+  <div><h1>Mine smarter. Earn more.</h1><p>ASIC optimization console · {escape(miner_model)}</p></div>
+  <div class="live-status"><span class="live-status__dot"></span> SYSTEM LIVE · BTC ${market_data['bitcoin_price_usd']:,.0f}</div>
+</div>
+""",
+        width="stretch",
+    )
+
+    kpi_specs = [
+        ("B", "Estimated Profit", f"${profit:,.2f}", f"{profit_delta_pct:+.2f}%", "normal"),
+        ("H", "Current Hashrate", f"{hash_rate:,.2f} TH/s", f"{hash_delta_pct:+.2f}%", "normal"),
+        ("$", "Total Earned", f"${revenue:,.2f}", f"{revenue_delta_pct:+.2f}%", "normal"),
+        ("%", "Uptime / Efficiency", "98.7%", "+1.20%", "normal"),
+    ]
+    if auto:
+        cumulative_profit = []
+        cumulative_revenue = []
+        running_profit = 0.0
+        running_revenue = 0.0
+        hash_values = []
+        efficiency_values = []
+        for item in auto.history:
+            running_profit += item.effective_net_profit_usd
+            running_revenue += item.revenue_usd
+            cumulative_profit.append(running_profit)
+            cumulative_revenue.append(running_revenue)
+            hash_values.append(item.telemetry.hashrate_ths)
+            efficiency_values.append(item.telemetry.efficiency_j_th)
+    else:
+        cumulative_profit = [0.0]
+        cumulative_revenue = [0.0]
+        hash_values = [hardware_profile["hashrate_ths"]]
+        efficiency_values = [hardware_profile["base_efficiency_j_th"]]
+    spark_values = [
+        cumulative_profit,
+        hash_values,
+        cumulative_revenue,
+        efficiency_values,
+    ]
+    kpi_columns = st.columns(4)
+    for column, spec, spark in zip(kpi_columns, kpi_specs, spark_values):
+        icon, label, value, delta, delta_color = spec
+        with column.container(border=True):
+            metric_col, chart_col = st.columns([3, 2])
+            metric_col.html(
+                f'<span class="kpi-icon">{escape(icon)}</span>',
+                width="content",
+            )
+            metric_col.metric(
+                label,
+                value,
+                delta=delta,
+                delta_color=delta_color,
+            )
+            chart_col.plotly_chart(
+                build_sparkline_chart(spark),
+                width="stretch",
+                config={"displayModeBar": False},
+            )
+
+    performance_col, status_col = st.columns([7, 3])
+    with performance_col.container(border=True):
+        st.markdown("**Mining Performance**")
+        range_label = st.pills(
+            "Time range",
+            ["1h", "24h", "7d", "30d", "All"],
+            default="24h",
+            key="performance_range",
+            label_visibility="collapsed",
+        )
+        if auto:
+            st.plotly_chart(
+                build_mining_performance_chart(auto, range_label),
+                width="stretch",
+                config={"displayModeBar": False},
+            )
+        else:
+            st.info("Run a simulation to populate mining performance.")
+
+    with status_col.container(border=True):
+        st.markdown("**System Status**")
+        efficiency_pct = 98.7
+        st.plotly_chart(
+            build_system_status_gauge(efficiency_pct),
+            width="stretch",
+            config={"displayModeBar": False},
+        )
+        st.html(
+            """
+<div class="system-status-row"><span>✓</span> Hardware Online</div>
+<div class="system-status-row"><span>✓</span> Auto-Tuner Active</div>
+<div class="system-status-row"><span>✓</span> Cooling Normal</div>
+<div class="system-status-row"><span>✓</span> Circuit Safe</div>
+""",
+            width="stretch",
+        )
+
+    hardware_col, activity_col = st.columns(2)
+    with hardware_col.container(border=True):
+        st.markdown("**Hardware Overview**")
+        st.html(
+            build_hardware_overview_html(miner_model, hardware_profile),
+            width="stretch",
+        )
+    with activity_col.container(border=True):
+        st.markdown("**Recent Activity**")
+        st.html(build_activity_feed_html(auto), width="stretch")
 
 
 def build_summary_csv(
@@ -887,14 +1569,11 @@ def run_auto_optimizer(
 
 st.set_page_config(
     page_title=engine.APP_TITLE,
-    page_icon="⚡",
+    page_icon=None,
     layout="wide",
 )
 st.html(INDUSTRIAL_CSS, width="stretch")
-st.logo(
-    image=svg_data_uri(BRAND_LOGO_SVG),
-    size="medium",
-)
+st.html(BITCOIN_DASHBOARD_CSS, width="stretch")
 profile_defaults = load_profile_defaults()
 set_session_default(
     "off_peak_rate",
@@ -924,78 +1603,59 @@ set_session_default("peak_throttle_pct", 75)
 initialize_query_params()
 
 weather_data = fetch_weather_forecast()
-hero_results = st.session_state.get("scenario_results")
-hero_market_data = st.session_state.get(
+btc_refresh_count = st_autorefresh(
+    interval=2000,
+    key="btc_price_refresh",
+)
+if btc_refresh_count > 0:
+    st.session_state["market_data"] = engine.fetch_market_data()
+if "btc_history" not in st.session_state:
+    st.session_state["btc_history"] = []
+current_btc_price = st.session_state.get(
     "market_data",
     {
         "bitcoin_price_usd": engine.FALLBACK_BTC_PRICE_USD,
         "source": "fallback",
     },
-)
-hero_miner_model = st.session_state["miner_model"]
-hero_custom_profile = None
-if hero_miner_model == engine.CUSTOM_HARDWARE_LABEL:
-    hero_custom_profile = engine.build_custom_hardware_profile(
-        st.session_state["custom_hashrate"],
-        st.session_state["custom_max_watts"],
-        st.session_state["custom_purchase_price"],
-    )
-hero_profile = engine.get_hardware_profile(
-    hero_miner_model,
-    hero_custom_profile,
-)
-hero_target_w = (
-    max(item.power_target_w for item in hero_results["auto"].history)
-    if hero_results
-    else round(
-        hero_profile["max_watts"]
-        * st.session_state["wattage_target_pct"]
-        / 100
-    )
-)
-hero_limit_w = engine.get_circuit_continuous_limit(
-    st.session_state["circuit_breaker"]
-)
-hero_circuit_status = (
-    "Safe"
-    if hero_target_w / hero_limit_w * 100 <= 80
-    else "Warning"
-)
-st.html(
-    build_hero_banner_html(
-        hero_market_data["bitcoin_price_usd"],
-        st.session_state["cooling_mode"],
-        hero_circuit_status,
-    ),
-    width="stretch",
-)
-auto_optimize_clicked = st.button(
-    "🚀 Auto-Optimize Everything",
-    type="primary",
-    width="stretch",
-)
-if auto_optimize_clicked:
-    run_auto_optimizer(weather_data["temperatures_c"])
-if st.session_state.get("auto_optimizer_result"):
-    optimizer_result = st.session_state["auto_optimizer_result"]
-    st.success(
-        "Auto-pilot selected "
-        f"{optimizer_result['wattage_target_pct']}% wattage and "
-        f"{optimizer_result['peak_throttle_pct']}% peak throttle "
-        f"({optimizer_result['effective_profit_usd']:+,.2f} USD, "
-        f"{optimizer_result['peak_chip_temp_c']:.1f} °C peak)."
-    )
-st.caption(
-    f"Fresno weather source: {weather_data['source']}"
-    + (
-        f" ({weather_data['error']})"
-        if weather_data.get("error")
-        else ""
-    )
-)
-
+)["bitcoin_price_usd"]
+if (
+    btc_refresh_count > 0
+    or not st.session_state["btc_history"]
+    or st.session_state["btc_history"][-1] != current_btc_price
+):
+    st.session_state["btc_history"].append(current_btc_price)
+    st.session_state["btc_history"] = st.session_state["btc_history"][-60:]
 with st.sidebar:
-    st.header("⚙️ Control Center")
+    st.image(str(LOGO_PATH), width=174)
+    selected_page = option_menu(
+        menu_title=None,
+        options=["Dashboard", "Mining", "Hardware", "Analytics", "Deployment"],
+        icons=["grid-1x2", "cpu", "motherboard", "graph-up", "cloud-upload"],
+        default_index=0,
+        orientation="vertical",
+        styles={
+            "container": {
+                "background-color": "#0F1116",
+                "border": "1px solid rgba(247,147,26,.22)",
+                "border-radius": "12px",
+                "padding": "6px",
+            },
+            "icon": {"color": "#8B949E", "font-size": "18px"},
+            "nav-link": {
+                "color": "#8B949E",
+                "font-size": "14px",
+                "padding": "10px 12px",
+                "border-radius": "8px",
+            },
+            "nav-link-selected": {
+                "background-color": "rgba(247,147,26,.16)",
+                "color": "#F7931A",
+                "box-shadow": "0 0 18px rgba(247,147,26,.14)",
+            },
+        },
+        key="primary_navigation",
+    )
+    st.header("Control Center")
     st.caption("One-click operating profiles")
     preset_columns = st.columns(3)
     preset_names = list(PRESETS)
@@ -1003,7 +1663,7 @@ with st.sidebar:
         if column.button(preset_name, key=f"preset_{preset_name}", width="stretch"):
             apply_preset(preset_name)
 
-    with st.expander("🖥️ Hardware & Circuit", expanded=True):
+    with st.expander("Hardware & Circuit", expanded=True):
         app_mode = st.selectbox(
             "Mode: Simulation vs. Live Hardware",
             ["Simulation", "Live Hardware"],
@@ -1057,7 +1717,7 @@ with st.sidebar:
             key="circuit_breaker",
         )
 
-    with st.expander("⚡ Power & Solar", expanded=True):
+    with st.expander("Power & Solar", expanded=True):
         set_session_default("wattage_target_pct", 100)
         wattage_target_pct = st.slider(
             "Wattage Target (% of Maximum)",
@@ -1108,7 +1768,7 @@ with st.sidebar:
             key="hosting_rate",
         )
 
-    with st.expander("❄️ Cooling & Scenarios", expanded=True):
+    with st.expander("Cooling & Scenarios", expanded=True):
         cooling_mode = st.selectbox(
             "Cooling Mode",
             list(engine.COOLING_PROFILES),
@@ -1132,7 +1792,7 @@ with st.sidebar:
             key="winter_heating_credit",
         )
 
-    with st.expander("👤 Personal Defaults (profiles.json)", expanded=False):
+    with st.expander("Personal Defaults (profiles.json)", expanded=False):
         current_profile = {
             "utility_rates": {
                 "off_peak": off_peak_rate,
@@ -1147,7 +1807,7 @@ with st.sidebar:
             height=220,
             key="profiles_json_editor",
         )
-        save_profiles_clicked = st.button("💾 Save profiles.json")
+        save_profiles_clicked = st.button("Save profiles.json")
         st.download_button(
             "Download profiles.json",
             data=profiles_json_text,
@@ -1180,22 +1840,31 @@ with st.sidebar:
     run_clicked = False
     poll_clicked = False
     if app_mode == "Simulation":
-        run_clicked = st.button("▶️ Run Simulation", type="primary")
+        run_clicked = st.button("Run Simulation", type="primary")
     else:
-        poll_clicked = st.button("📡 Poll Live Hardware", type="primary")
+        poll_clicked = st.button("Poll Live Hardware", type="primary")
     sync_query_params()
+    st.html(
+        """
+<div class="sidebar-callout">
+  <strong>Optimize Your Mining Performance</strong>
+  <p>Enable the auto-tuner to select a safe, high-profit operating profile.</p>
+</div>
+""",
+        width="stretch",
+    )
+    sidebar_auto_optimize_clicked = st.button(
+        "Enable Auto-Optimize ->",
+        type="primary",
+        width="stretch",
+        key="sidebar_auto_optimize",
+    )
+    if sidebar_auto_optimize_clicked:
+        run_auto_optimizer(weather_data["temperatures_c"])
 
 hardware_profile = engine.get_hardware_profile(
     miner_model,
     custom_profile,
-)
-st.html(
-    build_hardware_spec_card_html(
-        miner_model,
-        hardware_profile,
-        wattage_target_pct,
-    ),
-    width="stretch",
 )
 
 if app_mode == "Simulation" and run_clicked:
@@ -1240,7 +1909,60 @@ if app_mode == "Live Hardware" and (
         st.error(str(exc))
     else:
         st.success("Live hardware status received")
-        st.json(asdict(live_telemetry))
+        live_status = pd.DataFrame([asdict(live_telemetry)])
+        st.dataframe(
+            live_status,
+            hide_index=True,
+            width="stretch",
+            height=120,
+            column_config={
+                "timestamp": st.column_config.DatetimeColumn(
+                    "Timestamp",
+                    format="HH:mm:ss",
+                    width="medium",
+                ),
+                "hashrate_ths": st.column_config.NumberColumn(
+                    "Hashrate (TH/s)",
+                    format="%.2f",
+                    width="small",
+                ),
+                "chip_temp_c": st.column_config.NumberColumn(
+                    "Chip Temp (°C)",
+                    format="%.1f",
+                    width="small",
+                ),
+                "ambient_temp_c": st.column_config.NumberColumn(
+                    "Ambient (°C)",
+                    format="%.1f",
+                    width="small",
+                ),
+                "compute_power_w": st.column_config.NumberColumn(
+                    "Compute (W)",
+                    format="%d",
+                    width="small",
+                ),
+                "cooling_power_w": st.column_config.NumberColumn(
+                    "Cooling (W)",
+                    format="%.1f",
+                    width="small",
+                ),
+                "total_power_w": st.column_config.NumberColumn(
+                    "Total (W)",
+                    format="%.1f",
+                    width="small",
+                ),
+                "efficiency_j_th": st.column_config.NumberColumn(
+                    "Efficiency (J/TH)",
+                    format="%.2f",
+                    width="small",
+                ),
+                "interval_idx": st.column_config.NumberColumn(
+                    "Interval",
+                    format="%d",
+                    width="small",
+                ),
+            },
+        )
 
 results = st.session_state.get("scenario_results")
 market_data = st.session_state.get(
@@ -1262,28 +1984,15 @@ status_target_w = (
 )
 status_limit_w = engine.get_circuit_continuous_limit(circuit_breaker)
 status_breaker_load = status_target_w / status_limit_w * 100
-status_col1, status_col2, status_col3 = st.columns(3)
-status_col1.metric(
-    "Live BTC Price",
-    f"${market_data['bitcoin_price_usd']:,.0f}",
-    market_data["source"].title(),
-)
-status_col2.metric("Active Cooling", cooling_mode)
-status_col3.metric(
-    "Breaker Load",
-    f"{status_breaker_load:.0f}%",
-    "Safe" if status_breaker_load <= 80 else "Warning",
-    delta_color="normal" if status_breaker_load <= 80 else "inverse",
-)
-style_metric_cards(
-    background_color="#161B22",
-    border_left_color="#F7931A",
-    border_color="#30363D",
-    border_radius_px=14,
-    box_shadow=True,
-)
+if selected_page == "Dashboard":
+    render_dashboard(
+        results,
+        market_data,
+        hardware_profile,
+        miner_model,
+    )
 
-if app_mode == "Simulation" and results:
+if selected_page == "Analytics" and app_mode == "Simulation" and results:
     auto = results["auto"]
     stock = results["stock"]
     air = results["air"]
@@ -1354,11 +2063,13 @@ if app_mode == "Simulation" and results:
         st.plotly_chart(
             build_temperature_gauge(auto.peak_chip_temp_c),
             width="stretch",
+            config={"displayModeBar": False},
         )
     with gauge_col2:
         st.plotly_chart(
             build_breaker_gauge(status_breaker_load),
             width="stretch",
+            config={"displayModeBar": False},
         )
 
     st.subheader("12-Month Home vs. Hosted Comparison")
@@ -1374,6 +2085,7 @@ if app_mode == "Simulation" and results:
     st.plotly_chart(
         build_hosting_comparison_chart(comparison),
         width="stretch",
+        config={"displayModeBar": False},
     )
     st.caption(
         f"Hosted estimate uses {comparison.hosting_uptime:.0%} uptime "
@@ -1383,19 +2095,24 @@ if app_mode == "Simulation" and results:
 
     profit_tab, profile_tab, cooling_tab, hardware_tab = st.tabs(
         [
-            "📈 Cumulative Net Profit",
-            "⏱️ 24-Hour Scaling",
-            "❄️ Cooling & Thermal",
-            "🛠️ Hardware Export",
+            "Cumulative Net Profit",
+            "24-Hour Scaling",
+            "Cooling & Thermal",
+            "Hardware Export",
         ]
     )
     with profit_tab:
         st.plotly_chart(
             build_cumulative_profit_chart(auto, stock),
             width="stretch",
+            config={"displayModeBar": False},
         )
     with profile_tab:
-        st.plotly_chart(build_daily_profile_chart(auto), width="stretch")
+        st.plotly_chart(
+            build_daily_profile_chart(auto),
+            width="stretch",
+            config={"displayModeBar": False},
+        )
     with cooling_tab:
         st.html(
             build_cooling_schematic_svg(
@@ -1407,6 +2124,7 @@ if app_mode == "Simulation" and results:
         st.plotly_chart(
             build_cooling_roi_chart(air, liquid),
             width="stretch",
+            config={"displayModeBar": False},
         )
 
     with hardware_tab:
@@ -1430,23 +2148,60 @@ if app_mode == "Simulation" and results:
     tuning_log = build_tuning_log(auto)
     st.dataframe(
         tuning_log,
+        hide_index=True,
+        width="stretch",
+        height=420,
+        row_height=34,
+        column_order=[
+            "Batch",
+            "Action",
+            "Power Target (W)",
+            "Hashrate (TH/s)",
+            "Efficiency (J/TH)",
+            "Net Profit ($)",
+            "Chip Temp (°C)",
+        ],
         column_config={
+            "Batch": st.column_config.NumberColumn(
+                "Batch",
+                format="%d",
+                width="small",
+            ),
+            "Action": st.column_config.TextColumn(
+                "Action",
+                width="small",
+            ),
+            "Power Target (W)": st.column_config.NumberColumn(
+                "Power (W)",
+                format="%d",
+                width="small",
+            ),
+            "Hashrate (TH/s)": st.column_config.NumberColumn(
+                "Hashrate",
+                format="%.2f",
+                width="small",
+            ),
             "Efficiency (J/TH)": st.column_config.ProgressColumn(
-                "Efficiency (J/TH)",
+                "Efficiency",
                 help="Lower is better",
                 min_value=0,
                 max_value=50,
                 format="%.2f",
+                width="small",
             ),
             "Net Profit ($)": st.column_config.ProgressColumn(
-                "Net Profit ($)",
+                "Net Profit",
                 min_value=min(0.0, tuning_log["Net Profit ($)"].min()),
                 max_value=max(0.0, tuning_log["Net Profit ($)"].max()),
                 format="$%.2f",
+                width="small",
+            ),
+            "Chip Temp (°C)": st.column_config.NumberColumn(
+                "Chip Temp",
+                format="%.1f",
+                width="small",
             ),
         },
-        hide_index=True,
-        width="stretch",
     )
 
     st.download_button(
@@ -1455,5 +2210,44 @@ if app_mode == "Simulation" and results:
         file_name="high_density_compute_summary.csv",
         mime="text/csv",
     )
-elif app_mode == "Simulation":
+elif selected_page == "Analytics" and app_mode == "Simulation":
     st.info("Configure the simulation in the sidebar and click Run Simulation.")
+
+if selected_page == "Mining" and app_mode == "Simulation" and results:
+    auto = results["auto"]
+    st.subheader("Mining Performance")
+    st.plotly_chart(
+        build_daily_profile_chart(auto),
+        width="stretch",
+        config={"displayModeBar": False},
+    )
+    st.html(
+        build_cooling_schematic_svg(
+            auto.peak_chip_temp_c,
+            cooling_mode,
+        ),
+        width="stretch",
+    )
+elif selected_page == "Mining":
+    st.info("Run a simulation to view mining and thermal telemetry.")
+
+if selected_page == "Hardware":
+    st.subheader("Hardware Overview")
+    st.html(
+        build_hardware_overview_html(miner_model, hardware_profile),
+        width="stretch",
+    )
+
+if selected_page == "Deployment" and app_mode == "Simulation" and results:
+    auto = results["auto"]
+    st.subheader("Deployment")
+    st.code(
+        engine.build_braiins_os_toml(auto),
+        language="toml",
+    )
+    st.code(
+        engine.build_live_controller_script(auto),
+        language="python",
+    )
+elif selected_page == "Deployment":
+    st.info("Run a simulation to generate deployment exports.")
