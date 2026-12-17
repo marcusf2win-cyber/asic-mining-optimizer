@@ -9,11 +9,14 @@ PREMIUM_CSS = """
   --bg: #080A0E;
   --surface: #10141B;
   --card: #151922;
+  --elevated: #1B212C;
   --accent: #F7931A;
   --accent-soft: #FFAA32;
   --text: #F4F5F7;
   --muted: #9299A5;
   --success: #22C55E;
+  --warning: #F59E0B;
+  --danger: #EF4444;
   --border: #242B36;
 }
 
@@ -92,6 +95,10 @@ button[data-testid="stSidebarCollapseButton"] {
   transition: border-color .18s ease, transform .18s ease;
 }
 
+[data-testid="stVerticalBlockBorderWrapper"] > div {
+  background: transparent;
+}
+
 [data-testid="stVerticalBlockBorderWrapper"]:hover {
   border-color: rgba(247,147,26,.30) !important;
   transform: translateY(-1px);
@@ -102,6 +109,10 @@ button[data-testid="stSidebarCollapseButton"] {
   border: 0;
   min-height: 112px;
   padding: 10px 12px;
+}
+
+[data-testid="stMetric"]:hover {
+  background: rgba(27,33,44,.42);
 }
 
 [data-testid="stMetricLabel"] {
@@ -132,6 +143,10 @@ button[data-testid="stSidebarCollapseButton"] {
   overflow: hidden;
 }
 
+[data-testid="stPlotlyChart"] > div {
+  border-radius: 12px;
+}
+
 [data-testid="stDataFrame"] {
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -151,6 +166,92 @@ button[data-testid="stSidebarCollapseButton"] {
   overflow: hidden;
 }
 
+[data-testid="stExpander"]:hover {
+  border-color: rgba(247,147,26,.26);
+}
+
+[data-testid="stExpander"] summary {
+  color: var(--text);
+  font-weight: 600;
+}
+
+[data-testid="stExpander"] summary:hover {
+  color: var(--accent-soft);
+}
+
+[data-testid="stSelectbox"],
+[data-testid="stTextInput"],
+[data-testid="stNumberInput"],
+[data-testid="stTextArea"] {
+  background: var(--surface);
+  border-radius: 9px;
+}
+
+div[data-baseweb="select"] > div,
+div[data-baseweb="input"] {
+  background: var(--surface) !important;
+  border-color: rgba(146,153,165,.22) !important;
+  border-radius: 9px !important;
+  color: var(--text) !important;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+div[data-baseweb="select"] > div:hover,
+div[data-baseweb="input"]:hover {
+  border-color: rgba(247,147,26,.42) !important;
+}
+
+div[data-baseweb="select"] > div:focus-within,
+div[data-baseweb="input"]:focus-within,
+textarea:focus,
+input:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px rgba(247,147,26,.14) !important;
+  outline: none !important;
+}
+
+[data-testid="stSlider"] [data-baseweb="slider"] div {
+  background: var(--accent);
+}
+
+[data-testid="stToggle"] [role="checkbox"] {
+  border-radius: 999px;
+}
+
+[data-testid="stPopover"] {
+  background: var(--elevated);
+  border: 1px solid rgba(146,153,165,.18);
+  border-radius: 12px;
+  box-shadow: 0 18px 46px rgba(0,0,0,.42);
+}
+
+[data-testid="stNotification"] {
+  background: var(--elevated);
+  border: 1px solid rgba(146,153,165,.18);
+  border-radius: 12px;
+  color: var(--text);
+  box-shadow: 0 16px 40px rgba(0,0,0,.36);
+}
+
+[data-testid="stAlert"] {
+  background: var(--surface);
+  border: 1px solid rgba(146,153,165,.18);
+  border-radius: 12px;
+  color: var(--text);
+}
+
+[data-testid="stAlert"][kind="success"] {
+  border-color: rgba(34,197,94,.35);
+}
+
+[data-testid="stAlert"][kind="warning"] {
+  border-color: rgba(245,158,11,.38);
+}
+
+[data-testid="stAlert"][kind="error"] {
+  border-color: rgba(239,68,68,.42);
+}
+
 .stButton > button,
 .stDownloadButton > button {
   border: 1px solid rgba(146,153,165,.18);
@@ -159,6 +260,13 @@ button[data-testid="stSidebarCollapseButton"] {
   color: var(--text);
   font-weight: 600;
   transition: border-color .18s ease, background .18s ease, transform .18s ease;
+}
+
+.stButton > button:focus-visible,
+.stDownloadButton > button:focus-visible,
+button[data-baseweb="tab"]:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
 }
 
 .stButton > button:hover,
@@ -186,11 +294,21 @@ button[data-baseweb="tab"][aria-selected="true"] {
   border-bottom-color: var(--accent);
 }
 
+button[data-baseweb="tab"] {
+  transition: color .18s ease, border-color .18s ease, background .18s ease;
+}
+
 [data-testid="stButtonGroup"] button,
 [data-testid="stButtonGroup"] [role="button"] {
   min-width: 86px;
   padding: 7px 12px;
   white-space: nowrap;
+}
+
+[data-testid="stButtonGroup"] button:hover,
+[data-testid="stButtonGroup"] [role="button"]:hover {
+  border-color: rgba(247,147,26,.52);
+  color: var(--accent-soft);
 }
 
 .premium-header {
@@ -421,6 +539,9 @@ button[data-baseweb="tab"][aria-selected="true"] {
   .premium-header {
     align-items: flex-start;
   }
+  [data-testid="stSidebar"] > div {
+    padding: 1rem .8rem 1.25rem;
+  }
 }
 
 @media (max-width: 768px) {
@@ -430,6 +551,16 @@ button[data-baseweb="tab"][aria-selected="true"] {
   .premium-header {
     flex-direction: column;
     padding: 18px;
+  }
+  [data-testid="stSidebar"] [data-testid="stImage"] img {
+    width: 132px !important;
+    height: 132px !important;
+  }
+  [data-testid="stMetric"] {
+    min-height: 104px;
+  }
+  [data-testid="stVerticalBlockBorderWrapper"] {
+    border-radius: 12px !important;
   }
   .hardware-overview {
     grid-template-columns: 1fr;
@@ -442,6 +573,17 @@ button[data-baseweb="tab"][aria-selected="true"] {
   }
   .activity-time {
     grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
   }
 }
 </style>

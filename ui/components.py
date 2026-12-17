@@ -152,8 +152,8 @@ def build_activity_feed_html(
 
 def build_status_rows_html(
     hardware_status: str,
-    auto_tuner_active: bool,
-    cooling_normal: bool,
+    mining_active: bool,
+    cooling_normal: Optional[bool],
     circuit_safe: bool,
 ) -> str:
     if hardware_status == "Simulation":
@@ -171,16 +171,20 @@ def build_status_rows_html(
     rows = [
         (hardware_label, hardware_healthy),
         (
-            "Auto-Tuner Active"
-            if auto_tuner_active
-            else "Auto-Tuner Ready",
-            auto_tuner_active,
+            "Mining Active"
+            if mining_active
+            else "Mining Idle",
+            mining_active,
         ),
         (
-            "Cooling Normal"
-            if cooling_normal
-            else "Cooling Warning",
-            cooling_normal,
+            "Cooling Awaiting"
+            if cooling_normal is None
+            else (
+                "Cooling Normal"
+                if cooling_normal
+                else "Cooling Warning"
+            ),
+            cooling_normal is True,
         ),
         (
             "Circuit Safe"
