@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import asdict
 from html import escape
 from pathlib import Path
@@ -16,6 +17,31 @@ from streamlit_autorefresh import st_autorefresh
 from streamlit_option_menu import option_menu
 
 import engine
+from ui.charts import (
+    build_mining_performance_chart as build_mining_performance_chart_ui,
+)
+from ui.charts import (
+    build_sparkline_chart as build_sparkline_chart_ui,
+)
+from ui.charts import (
+    build_system_status_gauge as build_system_status_gauge_ui,
+)
+from ui.components import (
+    build_activity_feed_html as build_activity_feed_html_ui,
+)
+from ui.components import (
+    build_header_html as build_header_html_ui,
+)
+from ui.components import (
+    build_hardware_overview_html as build_hardware_overview_html_ui,
+)
+from ui.components import (
+    build_kpi_icon_html,
+)
+from ui.components import (
+    build_status_rows_html,
+)
+from ui.theme import PREMIUM_CSS
 
 
 PROFILES_PATH = Path(__file__).with_name("profiles.json")
@@ -172,6 +198,12 @@ button[data-baseweb="tab"] {
 button[data-baseweb="tab"][aria-selected="true"] {
   color: #D97706;
   border-bottom-color: #D97706;
+}
+[data-testid="stButtonGroup"] button,
+[data-testid="stButtonGroup"] [role="button"] {
+  min-width: 86px;
+  padding: 7px 12px;
+  white-space: nowrap;
 }
 .asic-status-bar {
   display: flex;
@@ -1051,6 +1083,14 @@ def build_mining_performance_chart(
     summary: engine.SimulationSummary,
     range_label: str,
 ) -> go.Figure:
+    range_intervals = {
+        "1 hour": "1h",
+        "24 hours": "24h",
+        "7 days": "7d",
+        "30 days": "30d",
+        "All": "All",
+    }
+    range_label = range_intervals.get(range_label, range_label)
     intervals_by_range = {
         "1h": 12,
         "24h": engine.INTERVALS_PER_DAY,
@@ -1226,6 +1266,9 @@ def render_dashboard(
     market_data: Dict[str, Any],
     hardware_profile: Dict[str, Any],
     miner_model: str,
+    hardware_status: str,
+    status_breaker_load: float,
+    app_mode: str,
 ) -> None:
     auto = results["auto"] if results else None
     stock = results["stock"] if results else None
@@ -1263,21 +1306,48 @@ def render_dashboard(
         else 0.0
     )
 
-    st.html(
-        f"""
-<div class="bitcoin-header">
-  <div><h1>Mine smarter. Earn more.</h1><p>ASIC optimization console · {escape(miner_model)}</p></div>
-  <div class="live-status"><span class="live-status__dot"></span> SYSTEM LIVE · BTC ${market_data['bitcoin_price_usd']:,.0f}</div>
-</div>
-""",
-        width="stretch",
-    )
+    header_col, notification_col, account_col = st.columns([8, 1, 1])
+    with header_col:
+        st.html(
+            build_header_html_ui(
+                miner_model,
+                market_data["bitcoin_price_usd"],
+                market_data["source"],
+            ),
+            width="stretch",
+        )
+    with notification_col:
+        with st.popover(
+            "Notifications",
+            icon=":material/notifications:",
+            width="stretch",
+        ):
+            st.caption(
+                f"Market source: {market_data['source'].title()} "
+                f"· Difficulty: {market_data.get('difficulty', 0):,.0f}"
+            )
+    with account_col:
+        with st.popover(
+            "Account",
+            icon=":material/account_circle:",
+            width="stretch",
+        ):
+            st.caption(f"Mode: {app_mode}")
+            st.caption(f"Miner: {miner_model}")
 
+    dashboard_started_at = st.session_state.setdefault(
+        "dashboard_started_at",
+        time.time(),
+    )
+    uptime_seconds = max(0, int(time.time() - dashboard_started_at))
+    uptime_hours, remainder = divmod(uptime_seconds, 3600)
+    uptime_minutes, uptime_secs = divmod(remainder, 60)
+    uptime_value = f"{uptime_hours:02d}:{uptime_minutes:02d}:{uptime_secs:02d}"
     kpi_specs = [
-        ("B", "Estimated Profit", f"${profit:,.2f}", f"{profit_delta_pct:+.2f}%", "normal"),
-        ("H", "Current Hashrate", f"{hash_rate:,.2f} TH/s", f"{hash_delta_pct:+.2f}%", "normal"),
-        ("$", "Total Earned", f"${revenue:,.2f}", f"{revenue_delta_pct:+.2f}%", "normal"),
-        ("%", "Uptime / Efficiency", "98.7%", "+1.20%", "normal"),
+        ("profit", "Estimated Profit", f"${profit:,.2f}", f"{profit_delta_pct:+.2f}%", "normal"),
+        ("hashrate", "Current Hashrate", f"{hash_rate:,.2f} TH/s", f"{hash_delta_pct:+.2f}%", "normal"),
+        ("earned", "Total Earned", f"${revenue:,.2f}", f"{revenue_delta_pct:+.2f}%", "normal"),
+        ("uptime", "Session Uptime", uptime_value, "live", "normal"),
     ]
     if auto:
         cumulative_profit = []
@@ -1305,14 +1375,13 @@ def render_dashboard(
         efficiency_values,
     ]
     kpi_columns = st.columns(4)
-    for column, spec, spark in zip(kpi_columns, kpi_specs, spark_values):
+    for kpi_index, (column, spec, spark) in enumerate(
+        zip(kpi_columns, kpi_specs, spark_values)
+    ):
         icon, label, value, delta, delta_color = spec
         with column.container(border=True):
             metric_col, chart_col = st.columns([3, 2])
-            metric_col.html(
-                f'<span class="kpi-icon">{escape(icon)}</span>',
-                width="content",
-            )
+            metric_col.html(build_kpi_icon_html(icon), width="content")
             metric_col.metric(
                 label,
                 value,
@@ -1320,9 +1389,10 @@ def render_dashboard(
                 delta_color=delta_color,
             )
             chart_col.plotly_chart(
-                build_sparkline_chart(spark),
+                build_sparkline_chart_ui(spark),
                 width="stretch",
                 config={"displayModeBar": False},
+                key=f"kpi_sparkline_{kpi_index}",
             )
 
     performance_col, status_col = st.columns([7, 3])
@@ -1330,35 +1400,60 @@ def render_dashboard(
         st.markdown("**Mining Performance**")
         range_label = st.pills(
             "Time range",
-            ["1h", "24h", "7d", "30d", "All"],
-            default="24h",
+            ["1 hour", "24 hours", "7 days", "30 days", "All"],
+            default="24 hours",
             key="performance_range",
             label_visibility="collapsed",
         )
         if auto:
             st.plotly_chart(
-                build_mining_performance_chart(auto, range_label),
+                build_mining_performance_chart_ui(auto, range_label),
                 width="stretch",
                 config={"displayModeBar": False},
+                key="mining_performance_chart",
             )
         else:
             st.info("Run a simulation to populate mining performance.")
 
     with status_col.container(border=True):
         st.markdown("**System Status**")
-        efficiency_pct = 98.7
+        if auto:
+            rated_efficiency = hardware_profile["base_efficiency_j_th"]
+            efficiency_score = max(
+                0.0,
+                100.0
+                - abs(
+                    auto.avg_efficiency_j_th - rated_efficiency
+                )
+                / rated_efficiency
+                * 100.0,
+            )
+            thermal_score = max(
+                0.0,
+                100.0
+                - max(0.0, auto.peak_chip_temp_c - 65.0)
+                / 20.0
+                * 100.0,
+            )
+            circuit_score = max(0.0, 100.0 - status_breaker_load)
+            efficiency_pct = (
+                efficiency_score + thermal_score + circuit_score
+            ) / 3.0
+        else:
+            efficiency_pct = 0.0
         st.plotly_chart(
-            build_system_status_gauge(efficiency_pct),
+            build_system_status_gauge_ui(efficiency_pct),
             width="stretch",
             config={"displayModeBar": False},
+            key="system_status_gauge",
         )
         st.html(
-            """
-<div class="system-status-row"><span>✓</span> Hardware Online</div>
-<div class="system-status-row"><span>✓</span> Auto-Tuner Active</div>
-<div class="system-status-row"><span>✓</span> Cooling Normal</div>
-<div class="system-status-row"><span>✓</span> Circuit Safe</div>
-""",
+            build_status_rows_html(
+                hardware_status,
+                auto is not None,
+                auto is None or auto.peak_chip_temp_c <= 85.0,
+                status_breaker_load <= 80.0,
+            ),
             width="stretch",
         )
 
@@ -1366,12 +1461,22 @@ def render_dashboard(
     with hardware_col.container(border=True):
         st.markdown("**Hardware Overview**")
         st.html(
-            build_hardware_overview_html(miner_model, hardware_profile),
+            build_hardware_overview_html_ui(
+                miner_model,
+                hardware_profile,
+                hardware_status,
+            ),
             width="stretch",
         )
+        if st.button(
+            "View details",
+            key="hardware_view_details",
+            width="stretch",
+        ):
+            st.json(hardware_profile)
     with activity_col.container(border=True):
         st.markdown("**Recent Activity**")
-        st.html(build_activity_feed_html(auto), width="stretch")
+        st.html(build_activity_feed_html_ui(auto), width="stretch")
 
 
 def build_summary_csv(
@@ -1572,8 +1677,7 @@ st.set_page_config(
     page_icon=None,
     layout="wide",
 )
-st.html(INDUSTRIAL_CSS, width="stretch")
-st.html(BITCOIN_DASHBOARD_CSS, width="stretch")
+st.html(PREMIUM_CSS, width="stretch")
 profile_defaults = load_profile_defaults()
 set_session_default(
     "off_peak_rate",
@@ -1629,8 +1733,8 @@ with st.sidebar:
     st.image(str(LOGO_PATH), width=174)
     selected_page = option_menu(
         menu_title=None,
-        options=["Dashboard", "Mining", "Hardware", "Analytics", "Deployment"],
-        icons=["grid-1x2", "cpu", "motherboard", "graph-up", "cloud-upload"],
+            options=["Dashboard", "Mining", "Hardware", "Settings", "Analytics", "Support"],
+            icons=["grid-1x2", "cpu", "motherboard", "sliders", "graph-up", "headset"],
         default_index=0,
         orientation="vertical",
         styles={
@@ -1861,6 +1965,20 @@ with st.sidebar:
     )
     if sidebar_auto_optimize_clicked:
         run_auto_optimizer(weather_data["temperatures_c"])
+    sidebar_system_status = (
+        "Simulation ready"
+        if app_mode == "Simulation"
+        else st.session_state.get("live_hardware_status", "Awaiting poll")
+    )
+    st.html(
+        f"""
+<div class="sidebar-status">
+  <span class="sidebar-status__dot"></span>
+  System status · {escape(sidebar_system_status)}
+</div>
+""",
+        width="stretch",
+    )
 
 hardware_profile = engine.get_hardware_profile(
     miner_model,
@@ -1906,9 +2024,11 @@ if app_mode == "Live Hardware" and (
     try:
         live_telemetry = poll_live_hardware(miner_model, custom_profile)
     except engine.HardwareConnectionError as exc:
+        st.session_state["live_hardware_status"] = "Offline"
         st.error(str(exc))
     else:
         st.success("Live hardware status received")
+        st.session_state["live_hardware_status"] = "Online"
         live_status = pd.DataFrame([asdict(live_telemetry)])
         st.dataframe(
             live_status,
@@ -1984,12 +2104,20 @@ status_target_w = (
 )
 status_limit_w = engine.get_circuit_continuous_limit(circuit_breaker)
 status_breaker_load = status_target_w / status_limit_w * 100
+hardware_status = (
+    "Simulation"
+    if app_mode == "Simulation"
+    else st.session_state.get("live_hardware_status", "Awaiting poll")
+)
 if selected_page == "Dashboard":
     render_dashboard(
         results,
         market_data,
         hardware_profile,
         miner_model,
+        hardware_status,
+        status_breaker_load,
+        app_mode,
     )
 
 if selected_page == "Analytics" and app_mode == "Simulation" and results:
@@ -2234,20 +2362,55 @@ elif selected_page == "Mining":
 if selected_page == "Hardware":
     st.subheader("Hardware Overview")
     st.html(
-        build_hardware_overview_html(miner_model, hardware_profile),
+        build_hardware_overview_html_ui(
+            miner_model,
+            hardware_profile,
+            hardware_status,
+        ),
         width="stretch",
     )
+    if app_mode == "Simulation" and results:
+        auto = results["auto"]
+        st.subheader("Deployment Exports")
+        st.code(
+            engine.build_braiins_os_toml(auto),
+            language="toml",
+        )
+        st.code(
+            engine.build_live_controller_script(auto),
+            language="python",
+        )
+    else:
+        st.info("Run a simulation to generate deployment exports.")
 
-if selected_page == "Deployment" and app_mode == "Simulation" and results:
-    auto = results["auto"]
-    st.subheader("Deployment")
-    st.code(
-        engine.build_braiins_os_toml(auto),
-        language="toml",
+if selected_page == "Settings":
+    st.subheader("Settings")
+    st.write(
+        "Personal defaults are stored in `profiles.json` and can be edited "
+        "from the sidebar."
     )
-    st.code(
-        engine.build_live_controller_script(auto),
-        language="python",
+    st.json(
+        {
+            "utility_rates": {
+                "off_peak": off_peak_rate,
+                "peak": peak_rate,
+            },
+            "circuit_breaker": circuit_breaker,
+            "favorite_miner": miner_model,
+        }
     )
-elif selected_page == "Deployment":
-    st.info("Run a simulation to generate deployment exports.")
+
+if selected_page == "Support":
+    st.subheader("Support")
+    st.write(
+        "The dashboard runs simulation-only by default. Live hardware "
+        "polling requires a configured Braiins/LuxOS endpoint and API token."
+    )
+    st.caption(
+        f"Fresno weather source: {weather_data['source']}"
+        + (
+            f" ({weather_data['error']})"
+            if weather_data.get("error")
+            else ""
+        )
+    )
