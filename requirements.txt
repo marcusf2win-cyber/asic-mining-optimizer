@@ -1,4 +1,7 @@
 streamlit
+streamlit-extras
+streamlit-autorefresh
 pandas
 plotly
 requests
+tenacity

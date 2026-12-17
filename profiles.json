@@ -1,0 +1,8 @@
+{
+  "utility_rates": {
+    "off_peak": 0.32,
+    "peak": 0.48
+  },
+  "circuit_breaker": "240V 20A",
+  "favorite_miner": "Antminer S21 (200 TH/s, 3500W)"
+}

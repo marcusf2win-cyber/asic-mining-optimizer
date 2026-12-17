@@ -39,6 +39,23 @@ class EngineVerificationTests(unittest.TestCase):
             engine.PEAK_RATE,
         )
 
+    def test_custom_peak_throttle_limit(self) -> None:
+        self.assertEqual(
+            engine.apply_tou_power_limit(3_500, 16, 1_750),
+            1_750,
+        )
+
+    def test_open_meteo_fallback_returns_hourly_defaults(self) -> None:
+        with patch.object(
+            engine.requests,
+            "get",
+            side_effect=requests.ConnectionError("offline"),
+        ):
+            weather = engine.fetch_open_meteo_forecast()
+
+        self.assertEqual(weather["source"], "fallback")
+        self.assertEqual(len(weather["temperatures_c"]), 24)
+
     def test_peak_power_is_limited_at_start_of_peak(self) -> None:
         market = {
             "bitcoin_price_usd": 50_000.0,
@@ -56,6 +73,26 @@ class EngineVerificationTests(unittest.TestCase):
         self.assertEqual(
             summary.history[peak_start].telemetry.compute_power_w,
             engine.PEAK_POWER_LIMIT_W,
+        )
+
+    def test_optimizer_finds_safe_grid_winner(self) -> None:
+        market = {
+            "bitcoin_price_usd": 50_000.0,
+            "difficulty": 1e14,
+            "source": "test",
+        }
+        result = engine.optimize_configuration(
+            days=7,
+            cooling_type="Air Ducting",
+            miner_model="Antminer S21 (200 TH/s, 3500W)",
+            market_data=market,
+        )
+
+        self.assertIn(result.wattage_target_pct, range(50, 101, 5))
+        self.assertIn(result.peak_throttle_pct, (50, 75, 100))
+        self.assertLessEqual(
+            result.summary.peak_chip_temp_c,
+            engine.THERMAL_KILL_SWITCH_C,
         )
 
     def test_85c_thermal_kill_switch(self) -> None:

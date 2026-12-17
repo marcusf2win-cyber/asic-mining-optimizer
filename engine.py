@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 
 APP_TITLE = "High-Density Compute Thermal & Power Optimizer"
@@ -97,6 +98,9 @@ STRESS_PRICE_DROP = 0.15
 
 HTTP_TIMEOUT_S = 10
 MEMPOOL_API = "https://mempool.space/api"
+OPEN_METEO_API = "https://api.open-meteo.com/v1/forecast"
+FRESNO_LATITUDE = 36.7378
+FRESNO_LONGITUDE = -119.7871
 FALLBACK_BTC_PRICE_USD = 47_900.0
 FALLBACK_DIFFICULTY = 1.347e14
 HOSTING_FACILITY_RATE = 0.075
@@ -178,8 +182,45 @@ class HostingComparison:
     home_cooling_cost_usd: float
 
 
+@dataclass
+class OptimizationResult:
+    wattage_target_pct: int
+    peak_throttle_pct: int
+    summary: SimulationSummary
+
+
 class HardwareConnectionError(RuntimeError):
     """Raised when live hardware mode cannot reach a configured miner."""
+
+
+@retry(
+    retry=retry_if_exception_type(requests.RequestException),
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=1, min=1, max=4),
+    reraise=True,
+)
+def _fetch_market_data_live() -> Dict[str, Any]:
+    price_response = requests.get(
+        f"{MEMPOOL_API}/v1/prices", timeout=HTTP_TIMEOUT_S
+    )
+    price_response.raise_for_status()
+    price = float(price_response.json()["USD"])
+
+    difficulty_response = requests.get(
+        f"{MEMPOOL_API}/v1/mining/hashrate/3d", timeout=HTTP_TIMEOUT_S
+    )
+    difficulty_response.raise_for_status()
+    difficulty = float(difficulty_response.json()["currentDifficulty"])
+
+    if not (1_000 < price < 10_000_000):
+        raise ValueError("Bitcoin price outside expected range")
+    if not (1e9 < difficulty < 1e20):
+        raise ValueError("Network difficulty outside expected range")
+    return {
+        "bitcoin_price_usd": price,
+        "difficulty": difficulty,
+        "source": "live",
+    }
 
 
 def fetch_market_data() -> Dict[str, Any]:
@@ -190,28 +231,62 @@ def fetch_market_data() -> Dict[str, Any]:
         "source": "fallback",
     }
     try:
-        price_response = requests.get(
-            f"{MEMPOOL_API}/v1/prices", timeout=HTTP_TIMEOUT_S
-        )
-        price_response.raise_for_status()
-        price = float(price_response.json()["USD"])
-
-        difficulty_response = requests.get(
-            f"{MEMPOOL_API}/v1/mining/hashrate/3d", timeout=HTTP_TIMEOUT_S
-        )
-        difficulty_response.raise_for_status()
-        difficulty = float(difficulty_response.json()["currentDifficulty"])
-
-        if not (1_000 < price < 10_000_000):
-            raise ValueError("Bitcoin price outside expected range")
-        if not (1e9 < difficulty < 1e20):
-            raise ValueError("Network difficulty outside expected range")
-        return {
-            "bitcoin_price_usd": price,
-            "difficulty": difficulty,
-            "source": "live",
-        }
+        return _fetch_market_data_live()
     except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+        fallback["error"] = str(exc)
+        return fallback
+
+
+@retry(
+    retry=retry_if_exception_type(requests.RequestException),
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=1, min=1, max=4),
+    reraise=True,
+)
+def _fetch_open_meteo_forecast_live() -> Dict[str, Any]:
+    response = requests.get(
+        OPEN_METEO_API,
+        params={
+            "latitude": FRESNO_LATITUDE,
+            "longitude": FRESNO_LONGITUDE,
+            "hourly": "temperature_2m",
+            "temperature_unit": "celsius",
+            "forecast_days": 7,
+            "timezone": "America/Los_Angeles",
+        },
+        timeout=HTTP_TIMEOUT_S,
+    )
+    response.raise_for_status()
+    temperatures = response.json()["hourly"]["temperature_2m"]
+    if len(temperatures) < 24:
+        raise ValueError("Open-Meteo returned fewer than 24 hourly temperatures")
+    parsed = [float(value) for value in temperatures]
+    if not all(math.isfinite(value) for value in parsed):
+        raise ValueError("Open-Meteo returned a non-finite temperature")
+    return {
+        "temperatures_c": parsed,
+        "source": "live",
+    }
+
+
+def fetch_open_meteo_forecast() -> Dict[str, Any]:
+    """Fetch Fresno hourly temperatures, with a deterministic offline fallback."""
+    fallback_temperatures = [
+        simulate_ambient_temp(hour) for hour in range(24)
+    ]
+    fallback = {
+        "temperatures_c": fallback_temperatures,
+        "source": "fallback",
+    }
+    try:
+        return _fetch_open_meteo_forecast_live()
+    except (
+        requests.RequestException,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+    ) as exc:
         fallback["error"] = str(exc)
         return fallback
 
@@ -283,9 +358,18 @@ def get_electricity_rate(
     return off_peak_rate
 
 
-def apply_tou_power_limit(power_watts: int, hour: float) -> int:
+def apply_tou_power_limit(
+    power_watts: int,
+    hour: float,
+    peak_power_limit_w: Optional[int] = None,
+) -> int:
     if PEAK_START_HOUR <= hour < PEAK_END_HOUR:
-        return min(power_watts, PEAK_POWER_LIMIT_W)
+        limit = (
+            PEAK_POWER_LIMIT_W
+            if peak_power_limit_w is None
+            else peak_power_limit_w
+        )
+        return min(power_watts, limit)
     return power_watts
 
 
@@ -414,6 +498,7 @@ def get_miner_telemetry(
 def set_power_target(watts: int, interval_idx: Optional[int] = None) -> bool:
     """Simulation adapter. Replace this body with a firmware power-target call."""
     global _LAST_POWER_CHANGE_TIME, _LAST_POWER_CHANGE_INTERVAL
+    del watts
     _LAST_POWER_CHANGE_TIME = time.time()
     _LAST_POWER_CHANGE_INTERVAL = interval_idx
     return True
@@ -627,6 +712,8 @@ def run_simulation(
     solar_generation_kw: float = 0.0,
     hardware_profile: Optional[Dict[str, Any]] = None,
     winter_heating_credit: bool = False,
+    peak_power_limit_w: Optional[int] = None,
+    ambient_temperatures_c: Optional[List[float]] = None,
 ) -> SimulationSummary:
     """Run a stock and/or auto-tuned simulation through in-memory history."""
     global _SIMULATION_RANDOM
@@ -640,6 +727,10 @@ def run_simulation(
         raise ValueError("Electricity rates must be greater than zero")
     if solar_generation_kw < 0 or solar_generation_kw > 10:
         raise ValueError("Solar generation must be between 0 and 10 kW")
+    if peak_power_limit_w is not None and peak_power_limit_w <= 0:
+        raise ValueError("Peak power limit must be greater than zero")
+    if ambient_temperatures_c is not None and len(ambient_temperatures_c) < 24:
+        raise ValueError("Ambient temperatures must contain at least 24 hours")
 
     _SIMULATION_RANDOM = random.Random(seed)
     reset_safety_state()
@@ -660,8 +751,22 @@ def run_simulation(
 
     for interval_idx in range(total_intervals):
         hour = (interval_idx % INTERVALS_PER_DAY) * INTERVAL_MINUTES / 60.0
-        ambient = simulate_ambient_temp(hour)
-        power_target = apply_tou_power_limit(power_target, hour)
+        if ambient_temperatures_c is None:
+            ambient = simulate_ambient_temp(hour)
+        else:
+            day_idx = interval_idx // INTERVALS_PER_DAY
+            forecast_days = len(ambient_temperatures_c) // 24
+            forecast_day = day_idx % forecast_days
+            ambient = float(
+                ambient_temperatures_c[
+                    forecast_day * 24 + int(hour)
+                ]
+            )
+        power_target = apply_tou_power_limit(
+            power_target,
+            hour,
+            peak_power_limit_w,
+        )
         solar_kw = (
             solar_generation_kw
             if SOLAR_START_HOUR <= hour < SOLAR_END_HOUR
@@ -788,6 +893,74 @@ def run_simulation(
         effective_net_profit_usd=cumulative_effective_profit,
         history=history,
     )
+
+
+def optimize_configuration(
+    days: int,
+    cooling_type: str,
+    miner_model: str,
+    market_data: Optional[Dict[str, Any]] = None,
+    stress_test: bool = False,
+    off_peak_rate: float = OFF_PEAK_RATE,
+    peak_rate: float = PEAK_RATE,
+    solar_generation_kw: float = 0.0,
+    hardware_profile: Optional[Dict[str, Any]] = None,
+    winter_heating_credit: bool = False,
+    ambient_temperatures_c: Optional[List[float]] = None,
+) -> OptimizationResult:
+    """Grid-search wattage and peak throttling for the highest safe profit."""
+    preset = get_hardware_profile(miner_model, hardware_profile)
+    market = market_data or get_live_market_data()
+    grid_days = min(days, 7)
+    best: Optional[OptimizationResult] = None
+
+    for wattage_target_pct in range(50, 101, 5):
+        initial_power = max(
+            preset["min_watts"],
+            round(preset["max_watts"] * wattage_target_pct / 100),
+        )
+        for peak_throttle_pct in (50, 75, 100):
+            peak_power_limit = max(
+                preset["min_watts"],
+                round(preset["max_watts"] * peak_throttle_pct / 100),
+            )
+            summary = run_simulation(
+                days=grid_days,
+                cooling_type=cooling_type,
+                miner_model=miner_model,
+                initial_power=initial_power,
+                market_data=market,
+                stress_test=stress_test,
+                off_peak_rate=off_peak_rate,
+                peak_rate=peak_rate,
+                solar_generation_kw=solar_generation_kw,
+                hardware_profile=hardware_profile,
+                winter_heating_credit=winter_heating_credit,
+                peak_power_limit_w=peak_power_limit,
+                ambient_temperatures_c=ambient_temperatures_c,
+            )
+            if (
+                summary.peak_chip_temp_c > THERMAL_KILL_SWITCH_C
+                or summary.thermal_kills > 0
+            ):
+                continue
+            candidate = OptimizationResult(
+                wattage_target_pct=wattage_target_pct,
+                peak_throttle_pct=peak_throttle_pct,
+                summary=summary,
+            )
+            if (
+                best is None
+                or summary.effective_net_profit_usd
+                > best.summary.effective_net_profit_usd
+            ):
+                best = candidate
+
+    if best is None:
+        raise RuntimeError(
+            "No thermally safe configuration was found in the optimization grid"
+        )
+    return best
 
 
 def get_winning_auto_tuned_settings(
