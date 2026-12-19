@@ -35,6 +35,7 @@ def render_dashboard(
     app_mode: str,
     live_telemetry: Optional[engine.MinerTelemetry],
     live_history: List[Dict[str, Any]],
+    results_stale: bool = False,
 ) -> None:
     auto = results["auto"] if results else None
     stock = results["stock"] if results else None
@@ -58,6 +59,11 @@ def render_dashboard(
             else "N/A"
         )
         revenue = f"${auto.total_revenue_usd:,.2f}" if auto else "N/A"
+    if results_stale:
+        st.warning(
+            "These simulation results were generated with an older "
+            "configuration. Run Simulation to refresh them."
+        )
     profit_delta = (
         auto.effective_net_profit_usd - stock.effective_net_profit_usd
         if auto and stock

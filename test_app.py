@@ -39,6 +39,49 @@ def build_telemetry(
     )
 
 
+def build_summary(
+    *,
+    effective_profit: float = 10.0,
+    total_revenue: float = 12.0,
+) -> engine.SimulationSummary:
+    telemetry = build_telemetry(datetime.now())
+    interval = engine.IntervalResult(
+        telemetry=telemetry,
+        bitcoin_price_usd=50_000.0,
+        difficulty=1e14,
+        hashprice_usd_per_th_day=0.1,
+        electricity_rate=0.32,
+        revenue_usd=total_revenue,
+        electricity_cost_usd=0.0,
+        net_profit_usd=effective_profit,
+        cumulative_profit_usd=effective_profit,
+        power_target_w=3_000,
+        tuning_action="hold",
+        effective_net_profit_usd=effective_profit,
+        effective_cumulative_profit_usd=effective_profit,
+    )
+    return engine.SimulationSummary(
+        miner_model="Antminer S21 (200 TH/s, 3500W)",
+        cooling_type="Air Ducting",
+        total_days=1,
+        total_intervals=1,
+        total_revenue_usd=total_revenue,
+        total_electricity_cost_usd=0.0,
+        total_net_profit_usd=effective_profit,
+        avg_hashrate_ths=100.0,
+        avg_efficiency_j_th=30.0,
+        avg_chip_temp_c=70.0,
+        peak_chip_temp_c=70.0,
+        thermal_kills=0,
+        reboots=0,
+        cooldown_blocks=0,
+        break_even_days=None,
+        total_power_saved_kwh=0.0,
+        effective_net_profit_usd=effective_profit,
+        history=[interval],
+    )
+
+
 def click_button(at: AppTest, label: str) -> None:
     for button in at.button:
         if button.label == label:
@@ -287,6 +330,133 @@ class LiveHardwareAppTests(unittest.TestCase):
 
         self.assertEqual(len(at.exception), 0)
         self.assertGreater(len(at.metric), 0)
+
+    def test_run_simulation_uses_displayed_market_snapshot(self) -> None:
+        snapshot = {
+            "bitcoin_price_usd": 51_234.0,
+            "difficulty": 1.234e14,
+            "source": "test-snapshot",
+        }
+        captured_market_data = []
+
+        def fake_run_simulation(**kwargs):
+            captured_market_data.append(kwargs["market_data"])
+            return build_summary()
+
+        with (
+            patch(
+                "streamlit_autorefresh.st_autorefresh",
+                return_value=1,
+            ),
+            patch.object(
+                engine,
+                "fetch_market_data",
+                return_value=snapshot,
+            ),
+            patch.object(
+                engine,
+                "run_simulation",
+                side_effect=fake_run_simulation,
+            ),
+        ):
+            at = AppTest.from_file("app.py").run(timeout=30)
+            click_button(at, "Run Simulation")
+
+        self.assertEqual(len(at.exception), 0)
+        self.assertEqual(len(captured_market_data), 4)
+        for market_data in captured_market_data:
+            self.assertEqual(market_data["bitcoin_price_usd"], 51_234.0)
+            self.assertEqual(market_data["difficulty"], 1.234e14)
+            self.assertEqual(market_data["source"], "test-snapshot")
+        self.assertEqual(
+            at.session_state["market_data"]["bitcoin_price_usd"],
+            51_234.0,
+        )
+        html_values = [item.value for item in at.get("html")]
+        self.assertTrue(
+            any("Test-Snapshot" in value for value in html_values)
+        )
+
+    def test_optimizer_uses_the_same_market_snapshot(self) -> None:
+        snapshot = {
+            "bitcoin_price_usd": 52_345.0,
+            "difficulty": 1.345e14,
+            "source": "optimizer-snapshot",
+        }
+        optimizer_market_data = []
+        simulation_market_data = []
+        summary = build_summary()
+
+        def fake_optimize_configuration(**kwargs):
+            optimizer_market_data.append(kwargs["market_data"])
+            return engine.OptimizationResult(
+                wattage_target_pct=100,
+                peak_throttle_pct=75,
+                summary=summary,
+            )
+
+        def fake_run_simulation(**kwargs):
+            simulation_market_data.append(kwargs["market_data"])
+            return summary
+
+        with (
+            patch.object(
+                engine,
+                "optimize_configuration",
+                side_effect=fake_optimize_configuration,
+            ),
+            patch.object(
+                engine,
+                "run_simulation",
+                side_effect=fake_run_simulation,
+            ),
+        ):
+            at = AppTest.from_file("app.py").run(timeout=30)
+            at.session_state["market_data"] = snapshot
+            at.run(timeout=30)
+            click_button(at, "Enable Auto-Optimize ->")
+
+        self.assertEqual(len(at.exception), 0)
+        self.assertEqual(len(optimizer_market_data), 1)
+        self.assertEqual(len(simulation_market_data), 4)
+        for market_data in [
+            optimizer_market_data[0],
+            *simulation_market_data,
+        ]:
+            self.assertEqual(market_data["bitcoin_price_usd"], 52_345.0)
+            self.assertEqual(market_data["difficulty"], 1.345e14)
+            self.assertEqual(market_data["source"], "optimizer-snapshot")
+
+    def test_configuration_change_marks_results_stale_then_new_run_refreshes(self) -> None:
+        with patch.object(
+            engine,
+            "run_simulation",
+            return_value=build_summary(),
+        ):
+            at = AppTest.from_file("app.py").run(timeout=30)
+            click_button(at, "Run Simulation")
+            first_fingerprint = at.session_state[
+                "scenario_results_fingerprint"
+            ]
+
+            at.session_state["days"] = 45
+            at.run(timeout=30)
+            stale_warnings = [item.value for item in at.warning]
+
+            click_button(at, "Run Simulation")
+            current_fingerprint = at.session_state[
+                "scenario_results_fingerprint"
+            ]
+            current_warnings = [item.value for item in at.warning]
+
+        self.assertEqual(len(at.exception), 0)
+        self.assertNotEqual(first_fingerprint, current_fingerprint)
+        self.assertTrue(
+            any("older configuration" in warning for warning in stale_warnings)
+        )
+        self.assertFalse(
+            any("older configuration" in warning for warning in current_warnings)
+        )
 
 
 if __name__ == "__main__":

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import time
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 import streamlit as st
 
@@ -94,6 +96,25 @@ PRESETS = {
     },
 }
 
+SIMULATION_INPUT_KEYS = (
+    "miner_model",
+    "cooling_mode",
+    "off_peak_rate",
+    "peak_rate",
+    "days",
+    "stress_test",
+    "solar_generation_kw",
+    "winter_heating_credit",
+    "wattage_target_pct",
+    "peak_throttle_pct",
+)
+
+CUSTOM_HARDWARE_INPUT_KEYS = (
+    "custom_hashrate",
+    "custom_max_watts",
+    "custom_purchase_price",
+)
+
 
 def load_profile_defaults() -> Dict[str, Any]:
     try:
@@ -126,6 +147,34 @@ def parse_query_param(key: str, raw_value: Any) -> Any:
             raise ValueError(f"{key} must be true or false")
         return normalized == "true"
     return value_type(value)
+
+
+def normalize_market_data(market_data: Any) -> Dict[str, Any]:
+    """Validate and normalize the market snapshot used by calculations."""
+    if not isinstance(market_data, dict):
+        raise ValueError("Market data is unavailable")
+    try:
+        normalized = {
+            "bitcoin_price_usd": float(
+                market_data["bitcoin_price_usd"]
+            ),
+            "difficulty": float(market_data["difficulty"]),
+            "source": market_data["source"],
+        }
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(
+            "Market data must include bitcoin_price_usd, difficulty, and source"
+        ) from exc
+    if not all(
+        math.isfinite(normalized[key]) and normalized[key] > 0
+        for key in ("bitcoin_price_usd", "difficulty")
+    ):
+        raise ValueError(
+            "Market data values must be finite and greater than zero"
+        )
+    if not isinstance(normalized["source"], str):
+        raise ValueError("Market data source must be a string")
+    return normalized
 
 
 def initialize_query_params() -> None:
@@ -189,6 +238,80 @@ def initialize_application_state(profile_defaults: Dict[str, Any]) -> None:
     set_session_default("wattage_target_pct", 100)
     set_session_default("peak_throttle_pct", 75)
     initialize_query_params()
+
+
+def build_simulation_fingerprint(
+    state: Dict[str, Any],
+    ambient_temperatures_c: Any,
+    market_data: Any,
+) -> Optional[str]:
+    """Return a deterministic fingerprint for materially relevant inputs."""
+    if any(key not in state for key in SIMULATION_INPUT_KEYS):
+        return None
+    if state["miner_model"] == engine.CUSTOM_HARDWARE_LABEL:
+        if any(key not in state for key in CUSTOM_HARDWARE_INPUT_KEYS):
+            return None
+
+    if not isinstance(ambient_temperatures_c, list):
+        return None
+    if not isinstance(market_data, dict):
+        return None
+    try:
+        market_snapshot = {
+            "bitcoin_price_usd": float(
+                market_data["bitcoin_price_usd"]
+            ),
+            "difficulty": float(market_data["difficulty"]),
+        }
+        inputs = {
+            key: state[key] for key in SIMULATION_INPUT_KEYS
+        }
+        if state["miner_model"] == engine.CUSTOM_HARDWARE_LABEL:
+            inputs.update(
+                {
+                    key: state[key]
+                    for key in CUSTOM_HARDWARE_INPUT_KEYS
+                }
+            )
+        inputs["ambient_temperatures_c"] = ambient_temperatures_c
+        inputs["market_data"] = market_snapshot
+        serialized = json.dumps(
+            inputs,
+            sort_keys=True,
+            separators=(",", ":"),
+            default=str,
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def get_scenario_results_status(
+    state: Dict[str, Any],
+    fingerprint: Optional[str],
+) -> tuple[Optional[Dict[str, Any]], bool]:
+    """Return stored results and whether they belong to older inputs."""
+    results = state.get("scenario_results")
+    required_results = {"stock", "auto", "air", "liquid", "market"}
+    if (
+        not isinstance(results, dict)
+        or not required_results.issubset(results)
+    ):
+        return None, False
+    stored_fingerprint = state.get("scenario_results_fingerprint")
+    if fingerprint is None or stored_fingerprint is None:
+        return results, True
+    return results, stored_fingerprint != fingerprint
+
+
+def store_scenario_results(
+    state: Dict[str, Any],
+    results: Dict[str, Any],
+    fingerprint: str,
+) -> None:
+    """Store completed results with the fingerprint that produced them."""
+    state["scenario_results"] = results
+    state["scenario_results_fingerprint"] = fingerprint
 
 
 def apply_preset(preset_name: str) -> None:

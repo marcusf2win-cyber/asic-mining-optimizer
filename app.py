@@ -17,8 +17,12 @@ from ui.components import (
 from ui.pages.dashboard import render_dashboard
 from ui.sidebar import render_sidebar
 from ui.state import (
+    build_simulation_fingerprint,
+    get_scenario_results_status,
     initialize_application_state,
     load_profile_defaults,
+    normalize_market_data,
+    store_scenario_results,
 )
 from ui.theme import PREMIUM_CSS
 from ui.telemetry import (
@@ -408,8 +412,11 @@ def run_scenarios(
     initial_power_w: Optional[int] = None,
     peak_power_limit_w: Optional[int] = None,
     ambient_temperatures_c: Optional[List[float]] = None,
+    market_data: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, engine.SimulationSummary]:
-    market = engine.get_live_market_data()
+    if market_data is None:
+        market_data = engine.get_live_market_data()
+    market = normalize_market_data(market_data)
 
     stock = engine.run_simulation(
         days=days,
@@ -482,6 +489,7 @@ def run_scenarios(
 
 def run_auto_optimizer(
     ambient_temperatures_c: List[float],
+    market_data: Dict[str, Any],
 ) -> None:
     miner_model = st.session_state["miner_model"]
     custom_profile = None
@@ -497,7 +505,7 @@ def run_auto_optimizer(
             days=st.session_state["days"],
             cooling_type=st.session_state["cooling_mode"],
             miner_model=miner_model,
-            market_data=engine.get_live_market_data(),
+            market_data=market_data,
             stress_test=st.session_state["stress_test"],
             off_peak_rate=st.session_state["off_peak_rate"],
             peak_rate=st.session_state["peak_rate"],
@@ -527,12 +535,25 @@ def run_auto_optimizer(
             initial_power_w,
             peak_power_limit_w,
             ambient_temperatures_c,
+            market_data,
         )
 
     st.session_state["wattage_target_pct"] = result.wattage_target_pct
     st.session_state["peak_throttle_pct"] = result.peak_throttle_pct
     st.session_state["app_mode"] = "Simulation"
-    st.session_state["scenario_results"] = scenario_results
+    simulation_fingerprint = build_simulation_fingerprint(
+        st.session_state,
+        ambient_temperatures_c,
+        market_data,
+    )
+    if simulation_fingerprint is None:
+        st.error("Unable to store optimization: simulation inputs are incomplete")
+        return
+    store_scenario_results(
+        st.session_state,
+        scenario_results,
+        simulation_fingerprint,
+    )
     st.session_state["market_data"] = scenario_results["market"]
     st.session_state["auto_optimizer_result"] = {
         "wattage_target_pct": result.wattage_target_pct,
@@ -555,23 +576,30 @@ profile_defaults = load_profile_defaults()
 initialize_application_state(profile_defaults)
 
 weather_data = fetch_weather_forecast()
-if st.session_state.pop("pending_auto_optimizer", False):
-    run_auto_optimizer(weather_data["temperatures_c"])
+market_data = st.session_state.get("market_data")
+if market_data is None:
+    market_data = engine.get_live_market_data()
+    st.session_state["market_data"] = market_data
+try:
+    market_data = normalize_market_data(market_data)
+except ValueError as exc:
+    st.error(f"Unable to use market data: {exc}")
+    st.stop()
 btc_refresh_count = st_autorefresh(
     interval=2000,
     key="btc_price_refresh",
 )
 if btc_refresh_count > 0:
-    st.session_state["market_data"] = engine.fetch_market_data()
+    market_data = engine.fetch_market_data()
+    st.session_state["market_data"] = market_data
+    try:
+        market_data = normalize_market_data(market_data)
+    except ValueError as exc:
+        st.error(f"Unable to use refreshed market data: {exc}")
+        st.stop()
 if "btc_history" not in st.session_state:
     st.session_state["btc_history"] = []
-current_btc_price = st.session_state.get(
-    "market_data",
-    {
-        "bitcoin_price_usd": engine.FALLBACK_BTC_PRICE_USD,
-        "source": "fallback",
-    },
-)["bitcoin_price_usd"]
+current_btc_price = market_data["bitcoin_price_usd"]
 if (
     btc_refresh_count > 0
     or not st.session_state["btc_history"]
@@ -579,6 +607,19 @@ if (
 ):
     st.session_state["btc_history"].append(current_btc_price)
     st.session_state["btc_history"] = st.session_state["btc_history"][-60:]
+pending_simulation_fingerprint = build_simulation_fingerprint(
+    st.session_state,
+    weather_data["temperatures_c"],
+    market_data,
+)
+if st.session_state.pop("pending_auto_optimizer", False):
+    if pending_simulation_fingerprint is None:
+        st.error("Unable to start optimization: simulation inputs are incomplete")
+    else:
+        run_auto_optimizer(
+            weather_data["temperatures_c"],
+            market_data,
+        )
 sidebar = render_sidebar()
 selected_page = sidebar.selected_page
 app_mode = sidebar.app_mode
@@ -599,6 +640,12 @@ run_clicked = sidebar.run_clicked
 poll_clicked = sidebar.poll_clicked
 live_hardware_refresh_count = sidebar.live_hardware_refresh_count
 
+simulation_fingerprint = build_simulation_fingerprint(
+    st.session_state,
+    weather_data["temperatures_c"],
+    market_data,
+)
+
 hardware_profile = engine.get_hardware_profile(
     miner_model,
     custom_profile,
@@ -613,37 +660,47 @@ invalidate_live_telemetry(
 )
 
 if app_mode == "Simulation" and run_clicked:
-    with st.spinner("Running thermal, power, and profitability simulations..."):
-        scenario_results = run_scenarios(
-            miner_model,
-            cooling_mode,
-            off_peak_rate,
-            peak_rate,
-            days,
-            stress_test,
-            solar_generation_kw,
-            custom_profile,
-            winter_heating_credit,
-            initial_power_w=round(
-                engine.get_hardware_profile(
-                    miner_model,
-                    custom_profile,
-                )["max_watts"]
-                * wattage_target_pct
-                / 100
-            ),
-            peak_power_limit_w=round(
-                engine.get_hardware_profile(
-                    miner_model,
-                    custom_profile,
-                )["max_watts"]
-                * peak_throttle_pct
-                / 100
-            ),
-            ambient_temperatures_c=weather_data["temperatures_c"],
-        )
-        st.session_state["scenario_results"] = scenario_results
-        st.session_state["market_data"] = scenario_results["market"]
+    if simulation_fingerprint is None:
+        st.error("Unable to run simulation: simulation inputs are incomplete")
+    else:
+        with st.spinner(
+            "Running thermal, power, and profitability simulations..."
+        ):
+            scenario_results = run_scenarios(
+                miner_model,
+                cooling_mode,
+                off_peak_rate,
+                peak_rate,
+                days,
+                stress_test,
+                solar_generation_kw,
+                custom_profile,
+                winter_heating_credit,
+                initial_power_w=round(
+                    engine.get_hardware_profile(
+                        miner_model,
+                        custom_profile,
+                    )["max_watts"]
+                    * wattage_target_pct
+                    / 100
+                ),
+                peak_power_limit_w=round(
+                    engine.get_hardware_profile(
+                        miner_model,
+                        custom_profile,
+                    )["max_watts"]
+                    * peak_throttle_pct
+                    / 100
+                ),
+                ambient_temperatures_c=weather_data["temperatures_c"],
+                market_data=market_data,
+            )
+            store_scenario_results(
+                st.session_state,
+                scenario_results,
+                simulation_fingerprint,
+            )
+            st.session_state["market_data"] = scenario_results["market"]
 
 if app_mode == "Live Hardware" and (
     poll_clicked or live_hardware_refresh_count > 0
@@ -722,18 +779,19 @@ live_history = get_live_telemetry_history(
     st.session_state,
     telemetry_identity,
 )
-results = (
-    st.session_state.get("scenario_results")
-    if app_mode == "Simulation"
-    else None
+scenario_results, scenario_results_stale = get_scenario_results_status(
+    st.session_state,
+    simulation_fingerprint,
 )
-market_data = st.session_state.get(
-    "market_data",
-    {
-        "bitcoin_price_usd": engine.FALLBACK_BTC_PRICE_USD,
-        "source": "fallback",
-    },
+results = scenario_results if app_mode == "Simulation" else None
+scenario_results_stale = (
+    scenario_results_stale if app_mode == "Simulation" else False
 )
+if scenario_results_stale and selected_page != "Dashboard":
+    st.warning(
+        "These simulation results were generated with an older "
+        "configuration. Run Simulation to refresh them."
+    )
 
 if app_mode == "Simulation":
     status_target_w = (
@@ -767,6 +825,7 @@ if selected_page == "Dashboard":
         app_mode,
         live_telemetry,
         live_history,
+        scenario_results_stale,
     )
 
 if selected_page == "Analytics" and app_mode == "Simulation" and results:
